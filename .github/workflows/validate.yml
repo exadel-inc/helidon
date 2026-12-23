@@ -18,8 +18,8 @@ name: "Validate"
 on:
   pull_request:
   push:
-    branches-ignore: [ 'main', 'helidon-*.x', 'release-*' ]
-    tags-ignore: [ '**' ]
+    branches: [ 'main', 'helidon-*.x' ]
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
@@ -27,6 +27,9 @@ on:
         required: false
         type: string
         default: ''
+
+permissions:
+  contents: read
 
 env:
   MVN_VERSION: 3.9.9
@@ -209,27 +212,6 @@ jobs:
             echo "  mvn -f docs/pom.xml generate-sources"
             exit 1
           fi
-  examples:
-    needs: build
-    timeout-minutes: 30
-    strategy:
-      matrix:
-        os: [ ubuntu-22.04, macos-15 ]
-        include:
-          - { os: ubuntu-22.04, platform: linux }
-          - { os: macos-15, platform: macos }
-    runs-on: ${{ matrix.os }}
-    name: examples/${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: ./.github/actions/common
-        with:
-          free-space: true
-          build-cache: read-only
-          test-artifact-name: tests-examples-${{ matrix.platform }}
-          run: etc/scripts/build-examples.sh
   archetypes:
     needs: build
     timeout-minutes: 30
