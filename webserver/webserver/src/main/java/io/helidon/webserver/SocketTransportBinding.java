@@ -189,6 +189,11 @@ abstract class SocketTransportBinding implements TransportBinding {
             }
             if (tls.enabled()) {
                 // basic validation of the configuration
+                SniConfig sni = listenerConfig.sni();
+                if (sni.missing() == SniSelectionPolicy.FALLBACK || sni.unmatched() == SniSelectionPolicy.FALLBACK) {
+                    // listener TLS serves handshakes not matched by a virtual host
+                    VirtualHostRegistry.requireServerIdentity(tls, "Listener " + socketName);
+                }
                 tls.newEngine();
                 listenerTls.validateVirtualHosts();
             }

@@ -54,6 +54,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javax.net.ssl.SSLContext;
+
 import io.helidon.common.buffers.BufferData;
 import io.helidon.common.concurrency.limits.FixedLimit;
 import io.helidon.common.concurrency.limits.Limit;
@@ -63,6 +65,7 @@ import io.helidon.common.media.type.MediaTypes;
 import io.helidon.common.socket.SocketOptions;
 import io.helidon.common.tls.Tls;
 import io.helidon.config.Config;
+import io.helidon.config.ConfigSources;
 import io.helidon.http.HttpTransportObserver;
 import io.helidon.http.HttpTransportObserver.ConnectionObservation;
 import io.helidon.http.HttpTransportObserver.ConnectionOutcome;
@@ -1918,13 +1921,11 @@ class ServerListenerLifecycleTest {
     }
 
     @Test
-    void listenerTlsAllowsTcpAndTlsEquivalentBindingsTogether() {
+    void listenerTlsAllowsTcpAndTlsEquivalentBindingsTogether() throws Exception {
         TestTransportBindingProvider.reset();
         WebServer server = WebServer.builder()
                 .shutdownHook(false)
-                .tls(Tls.builder()
-                             .trustAll(true)
-                             .build())
+                .tls(explicitContextTls())
                 .bindingsDiscoverServices(false)
                 .addBinding(TcpTransportConfig.create())
                 .addBinding(TestTransportBindingConfig.tlsEquivalent("test"))
@@ -1961,14 +1962,10 @@ class ServerListenerLifecycleTest {
     }
 
     @Test
-    void listenerTlsProtectedTransportBindingCanUseSharedTlsContext() {
+    void listenerTlsProtectedTransportBindingCanUseSharedTlsContext() throws Exception {
         TestTransportBindingProvider.reset();
-        Tls listenerTls = Tls.builder()
-                .trustAll(true)
-                .build();
-        Tls virtualHostTls = Tls.builder()
-                .trustAll(true)
-                .build();
+        Tls listenerTls = explicitContextTls();
+        Tls virtualHostTls = explicitContextTls();
         WebServer server = WebServer.builder()
                 .shutdownHook(false)
                 .tls(listenerTls)
@@ -1987,6 +1984,85 @@ class ServerListenerLifecycleTest {
             assertThat(listenerTlsContext.tls(), is(listenerTls));
             assertThat(listenerTlsContext.virtualHostsEnabled(), is(true));
             assertThat(listenerTlsContext.select("api.example.com").tls(), is(virtualHostTls));
+        } finally {
+            stopUntilStopped(server);
+        }
+    }
+
+    @Test
+    void defaultListenerTlsWithoutServerIdentityFailsStartup() {
+        Config config = Config.just(ConfigSources.create(Map.of("server.host", "127.0.0.1",
+                                                                "server.port", "0",
+                                                                "server.tls.enabled", "true")));
+        WebServer server = WebServer.builder()
+                .shutdownHook(false)
+                .config(config.get("server"))
+                .build();
+
+        RuntimeException failure = assertThrows(RuntimeException.class, server::start);
+
+        assertThat(failureMessages(failure), containsString("Listener @default has TLS enabled, but no server identity"));
+        assertThat(server.isRunning(), is(false));
+    }
+
+    @Test
+    void namedListenerTlsWithoutServerIdentityFailsStartup() {
+        WebServer server = WebServer.builder()
+                .shutdownHook(false)
+                .port(0)
+                .putSocket("admin", listener -> listener.port(0)
+                        .tls(Tls.builder()
+                                     .trustAll(true)
+                                     .build()))
+                .build();
+
+        RuntimeException failure = assertThrows(RuntimeException.class, server::start);
+
+        assertThat(failureMessages(failure), containsString("Listener admin has TLS enabled, but no server identity"));
+        assertThat(server.isRunning(), is(false));
+    }
+
+    @Test
+    void virtualHostTlsWithoutServerIdentityFailsStartup() throws Exception {
+        WebServer server = WebServer.builder()
+                .shutdownHook(false)
+                .port(0)
+                .tls(explicitContextTls())
+                .useNio(true)
+                .addVirtualHost(virtualHost -> virtualHost.host("api.example.com")
+                        .tls(Tls.builder()
+                                     .trustAll(true)
+                                     .build()))
+                .build();
+
+        RuntimeException failure = assertThrows(RuntimeException.class, server::start);
+
+        assertThat(failureMessages(failure),
+                   containsString("Virtual host api.example.com on listener @default has TLS enabled, "
+                                          + "but no server identity"));
+    }
+
+    @Test
+    void explicitSslContextAndRejectedFallbackStartWithoutConfiguredPrivateKey() throws Exception {
+        // an explicit SSL context identity cannot be inspected, and listener TLS without identity is never used
+        // when both missing and unmatched SNI are rejected
+        Tls virtualHostTls = explicitContextTls();
+        WebServer server = WebServer.builder()
+                .shutdownHook(false)
+                .port(0)
+                .tls(Tls.builder()
+                             .trustAll(true)
+                             .build())
+                .useNio(true)
+                .sni(sni -> sni.missing(SniSelectionPolicy.REJECT)
+                        .unmatched(SniSelectionPolicy.REJECT))
+                .addVirtualHost(virtualHost -> virtualHost.host("api.example.com")
+                        .tls(virtualHostTls))
+                .build()
+                .start();
+
+        try {
+            assertThat(server.isRunning(), is(true));
         } finally {
             stopUntilStopped(server);
         }
@@ -2180,6 +2256,12 @@ class ServerListenerLifecycleTest {
         assertThat(server.isRunning(), is(false));
         assertThat(service.afterStops(), is(2));
         assertThat(failureMessages(failure), containsString("cached afterStop failure"));
+    }
+
+    private static Tls explicitContextTls() throws Exception {
+        return Tls.builder()
+                .sslContext(SSLContext.getDefault())
+                .build();
     }
 
     private static String failureMessages(Throwable failure) {
