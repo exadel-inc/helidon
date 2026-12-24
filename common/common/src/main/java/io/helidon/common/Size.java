@@ -89,9 +89,9 @@ public interface Size {
      *     <li>From here the same concept is applied with Giga, Tera, Peta, and Exa bytes</li>
      * </ul>
      *
-     * @param sizeString the string definition, such as {@code 76 MB}, or {@code 976 mB}, can also be a decimal number
-     *                   - we use {@link java.math.BigDecimal} to parse the numeric section of the size; if there is a unit
-     *                   defined, it must be separated by a single space from the numeric section
+     * @param sizeString the string definition, such as {@code 76 MB}, {@code 976 mB} or {@code 10GB}, can also be a decimal
+     *                   number - we use {@link java.math.BigDecimal} to parse the numeric section of the size; if there is a
+     *                   unit defined, it may be separated by a single space from the numeric section
      * @return parsed size that can provide exact number of bytes
      */
     static Size parse(String sizeString) {
@@ -101,14 +101,13 @@ public interface Size {
         if (parsed.isEmpty()) {
             throw new IllegalArgumentException("Size string is empty.");
         }
-        int lastSpace = parsed.lastIndexOf(' ');
-        if (lastSpace == -1) {
-            // no unit
-            return create(new BigDecimal(parsed), Unit.BYTE);
+        // the unit is the trailing run of letters, optionally separated from the number by a space
+        int unitStart = parsed.length();
+        while (unitStart > 0 && Character.isLetter(parsed.charAt(unitStart - 1))) {
+            unitStart--;
         }
-        String size = parsed.substring(0, lastSpace);
-        Unit unit = Unit.parse(parsed.substring(lastSpace + 1));
-        BigDecimal amount = new BigDecimal(size);
+        Unit unit = Unit.parse(parsed.substring(unitStart));
+        BigDecimal amount = new BigDecimal(parsed.substring(0, unitStart).stripTrailing());
         return create(amount, unit);
     }
 

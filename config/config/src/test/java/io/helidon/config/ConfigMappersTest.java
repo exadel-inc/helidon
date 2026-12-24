@@ -220,6 +220,7 @@ public class ConfigMappersTest {
         assertMapper("64 kB", Size.class, Size.create(64, Size.Unit.KB));
         assertMapper("64 MB", Size.class, Size.create(64, Size.Unit.MIB));
         assertMapper("64 mB", Size.class, Size.create(64, Size.Unit.MB));
+        assertMapper("10GB", Size.class, Size.create(10, Size.Unit.GIB));
     }
 
     @ParameterizedTest
