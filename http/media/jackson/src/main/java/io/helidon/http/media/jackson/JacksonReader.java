@@ -28,6 +28,8 @@ import io.helidon.common.GenericType;
 import io.helidon.http.Headers;
 import io.helidon.http.media.EntityReaderBase;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.TreeNode;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -55,8 +57,19 @@ class JacksonReader<T> extends EntityReaderBase<T> {
 
     @SuppressWarnings("unchecked")
     private T read(GenericType<T> type, InputStream in, Charset charset) {
+        if (type.rawType() == JsonParser.class) {
+            // the parser reads lazily, so the stream is closed by the caller when closing the parser
+            try {
+                return (T) objectMapper.createParser(new InputStreamReader(in, charset));
+            } catch (IOException e) {
+                throw new JacksonRuntimeException("Failed to create JSON parser", e);
+            }
+        }
         try (Reader r = new InputStreamReader(in, charset)) {
             Type t = type.type();
+            if (type.rawType() == TreeNode.class) {
+                return (T) objectMapper.readTree(r);
+            }
             if (t instanceof ParameterizedType) {
                 JavaType javaType = objectMapper.getTypeFactory().constructType(t);
                 return objectMapper.readValue(r, javaType);
