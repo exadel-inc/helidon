@@ -74,6 +74,12 @@ public abstract class SpanTracingConfig extends Traceable {
             }
 
             @Override
+            protected Optional<Boolean> isCheckForParent() {
+                return newer.isCheckForParent()
+                        .or(older::isCheckForParent);
+            }
+
+            @Override
             public Optional<SpanLogTracingConfig> getSpanLog(String name) {
                 Optional<SpanLogTracingConfig> newLog = newer.getSpanLog(name);
                 Optional<SpanLogTracingConfig> oldLog = older.getSpanLog(name);
@@ -97,6 +103,27 @@ public abstract class SpanTracingConfig extends Traceable {
      * @return new name for this span or empty when rename is not desired
      */
     public abstract Optional<String> newName();
+
+    /**
+     * Whether this span should only be created when there is a parent span.
+     *
+     * @return {@code true} if span should only be created with a parent,
+     *         {@code false} if it should be created always,
+     *         {@code empty} when this flag is not explicitly configured
+     */
+    protected Optional<Boolean> isCheckForParent() {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether this span should only be created when there is a parent span.
+     * Useful for spans of outbound calls that would otherwise create orphaned traces.
+     *
+     * @return {@code true} if span should only be created with a parent span, defaults to {@code false}
+     */
+    public final boolean checkForParent() {
+        return isCheckForParent().orElse(false);
+    }
 
     /**
      * Configuration of a traced span log.
@@ -166,6 +193,7 @@ public abstract class SpanTracingConfig extends Traceable {
         private final Map<String, SpanLogTracingConfig> spanLogMap = new HashMap<>();
         private final String name;
         private Optional<Boolean> enabled = Optional.empty();
+        private Optional<Boolean> checkForParent = Optional.empty();
         private String newName;
 
         private Builder(String name) {
@@ -177,6 +205,7 @@ public abstract class SpanTracingConfig extends Traceable {
             final Map<String, SpanLogTracingConfig> finalSpanLogMap = new HashMap<>(spanLogMap);
             final Optional<String> finalNewName = Optional.ofNullable(newName);
             final Optional<Boolean> finalEnabled = enabled;
+            final Optional<Boolean> finalCheckForParent = checkForParent;
 
             return new SpanTracingConfig(name) {
                 @Override
@@ -187,6 +216,11 @@ public abstract class SpanTracingConfig extends Traceable {
                 @Override
                 public Optional<Boolean> isEnabled() {
                     return finalEnabled;
+                }
+
+                @Override
+                protected Optional<Boolean> isCheckForParent() {
+                    return finalCheckForParent;
                 }
 
                 @Override
@@ -208,6 +242,18 @@ public abstract class SpanTracingConfig extends Traceable {
         @ConfiguredOption("true")
         public Builder enabled(boolean enabled) {
             this.enabled = Optional.of(enabled);
+            return this;
+        }
+
+        /**
+         * Configure whether this span should only be created when there is a parent span.
+         *
+         * @param checkForParent if {@code true}, this span is not created when there is no parent span
+         * @return updated builder instance
+         */
+        @ConfiguredOption("false")
+        public Builder checkForParent(boolean checkForParent) {
+            this.checkForParent = Optional.of(checkForParent);
             return this;
         }
 
@@ -243,6 +289,7 @@ public abstract class SpanTracingConfig extends Traceable {
          */
         public Builder config(Config config) {
             config.get("enabled").asBoolean().ifPresent(this::enabled);
+            config.get("check-for-parent").asBoolean().ifPresent(this::checkForParent);
             config.get("new-name").asString().ifPresent(this::newName);
             config.get("logs")
                     .asNodeList()
