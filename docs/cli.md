@@ -91,6 +91,14 @@ helidon init
 
 It will create a new project folder in your current directory.
 
+To create a project without example code (only the build file, configuration
+files and a minimal main class), select the `Custom` application type and answer
+no to `Generate Example Code`, or run:
+
+```shell [Terminal]
+helidon init --batch -Dflavor=se -Dapp-type=custom -Dexamples=false
+```
+
 ## Development Loop
 
 You can use the Helidon CLI development loop feature to test changes to your
