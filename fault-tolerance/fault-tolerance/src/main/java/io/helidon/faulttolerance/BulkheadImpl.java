@@ -129,8 +129,11 @@ class BulkheadImpl implements Bulkhead {
             return execute(supplier);
         }
 
+        BulkheadAdmissionEvent event;
         boolean full;
         try {
+            event = new BulkheadAdmissionEvent();
+            event.begin();
             full = queue.isFull();
         } catch (Throwable t) {
             inProgressLock.unlock();
@@ -139,6 +142,7 @@ class BulkheadImpl implements Bulkhead {
         if (full) {
             inProgressLock.unlock(); // this request will fail, release lock
             callsRejected.incrementAndGet();
+            commit(event, BulkheadAdmissionEvent.QUEUE_FULL);
             throw new BulkheadException("Bulkhead queue \"" + name + "\" is full");
         }
 
@@ -162,6 +166,7 @@ class BulkheadImpl implements Bulkhead {
                     callsWaiting.decrementAndGet();
                 }
                 callsRejected.incrementAndGet();
+                commit(event, BulkheadAdmissionEvent.QUEUE_FULL);
                 throw new BulkheadException("Bulkhead queue \"" + name + "\" is full");
             }
             long waitStartedAt = 0L;
@@ -179,10 +184,12 @@ class BulkheadImpl implements Bulkhead {
 
             // do not run if cancelled while queued
             if (queuedInvocation.cancelled()) {
+                commit(event, BulkheadAdmissionEvent.CANCELLED);
                 return null;
             }
 
             // unblocked so we can proceed with execution
+            commit(event, BulkheadAdmissionEvent.ADMITTED);
             listeners.forEach(l -> l.dequeued(supplier));
 
             // invoke supplier now
@@ -197,6 +204,7 @@ class BulkheadImpl implements Bulkhead {
                 handOffOrReleasePermit();
             }
             callsRejected.incrementAndGet();
+            commit(event, BulkheadAdmissionEvent.INTERRUPTED);
             Thread.currentThread().interrupt();
             throw new BulkheadException("Bulkhead \"" + name + "\" interrupted while acquiring");
         } catch (ExecutionException e) {
@@ -227,6 +235,13 @@ class BulkheadImpl implements Bulkhead {
                 return queue.size();
             }
         };
+    }
+
+    private void commit(BulkheadAdmissionEvent event, String outcome) {
+        event.end();
+        if (event.shouldCommit()) {
+            event.commit(name, outcome, config.limit(), config.queueLength(), concurrentExecutions.get(), queue.size());
+        }
     }
 
     // this method must be called while holding a permit

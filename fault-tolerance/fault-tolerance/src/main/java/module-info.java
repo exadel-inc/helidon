@@ -32,6 +32,7 @@ module io.helidon.faulttolerance {
     requires io.helidon.config;
     requires io.helidon.metrics.api;
     requires io.helidon.service.registry;
+    requires jdk.jfr;
 
     requires static io.helidon.common.features.api;
     requires static io.helidon.config.metadata;
