@@ -133,6 +133,41 @@ try { // <2>
 3. End span with exception.
 <!--@mdc :: -->
 
+### Propagating the Parent Span from the Context
+
+Code which does not have access to a server request, such as a library or a
+task running on an executor wrapped with `Contexts.wrap(...)`, can still join
+the current trace. Helidon stores the active `SpanContext` in the Helidon
+`Context`, so read it from the current context and use it as the parent of the
+new span:
+
+<!--@mdc ::code-callout -->
+```java
+Context context = Contexts.context().orElseGet(Contexts::globalContext); // <1>
+Tracer tracer = Services.get(Tracer.class); // <2>
+
+Span.Builder<?> spanBuilder = tracer.spanBuilder("my-span")
+        .tag("foo", "bar");
+context.get(SpanContext.class).ifPresent(spanBuilder::parent); // <3>
+Span span = spanBuilder.start();
+
+try (Scope ignored = span.activate()) { // <4>
+    doStuff();
+    span.end();
+} catch (Throwable t) {
+    span.end(t); // <5>
+    throw t;
+}
+```
+1. Use the current Helidon `Context`, or the global context when none is
+   available.
+2. Obtain the application `Tracer` from the service registry.
+3. Use the span context from the Helidon `Context`, if present, as the parent.
+4. Make the new span current while the work runs, so spans created inside
+   `doStuff()` become its children.
+5. End the span with the exception. End a span exactly once.
+<!--@mdc :: -->
+
 ## Handling Baggage
 
 Your application can set and read baggage associated with a [`Span`][span]. The
