@@ -1,5 +1,12 @@
 package {{package}};
+{{#Message-imports}}
 
+import {{.}};
+{{/Message-imports}}
+
+{{#Message-annotations}}
+{{.}}
+{{/Message-annotations}}
 public class Message {
 
     private String message;
