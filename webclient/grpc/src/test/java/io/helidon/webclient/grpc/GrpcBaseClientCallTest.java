@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.helidon.common.buffers.BufferData;
+import io.helidon.config.Config;
+import io.helidon.config.ConfigSources;
 import io.helidon.http.HeaderName;
 import io.helidon.http.HeaderNames;
 import io.helidon.http.HeaderValues;
@@ -325,6 +328,39 @@ class GrpcBaseClientCallTest {
         assertThat(failure.getStatus().getCode(), is(Status.Code.RESOURCE_EXHAUSTED));
         assertThat(failure.getStatus().getDescription(), is("gRPC message exceeds maximum size 3: 4"));
         assertThat(stream.readCount(), is(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 10})
+    void clientCallUsesInboundLimitFromProtocolConfig(int configuredLimit) {
+        BufferData prefix = BufferData.create(GrpcBaseClientCall.DATA_PREFIX_LENGTH);
+        prefix.write(0);
+        prefix.writeUnsignedInt32(4);
+        Config config = Config.just(ConfigSources.create(
+                Map.of("max-inbound-message-size", String.valueOf(configuredLimit))));
+        GrpcClient client = GrpcClient.builder()
+                .baseUri("http://localhost:1")
+                .tls(tls -> tls.enabled(false))
+                .protocolConfig(GrpcClientProtocolConfig.create(config))
+                .build();
+        var stream = new ScriptedGrpcClientStream((GrpcClientImpl) client, dataFrame(prefix));
+        // call options take precedence over the configured limit
+        CallOptions callOptions = configuredLimit == 3
+                ? CallOptions.DEFAULT
+                : CallOptions.DEFAULT.withMaxInboundMessageSize(3);
+        var call = new GrpcUnaryClientCall<String, String>((GrpcChannel) client.channel(),
+                                                           stringDescriptor(),
+                                                           callOptions) {
+            @Override
+            GrpcClientStream clientStream() {
+                return stream;
+            }
+        };
+
+        StatusRuntimeException failure = assertThrows(StatusRuntimeException.class, call::readGrpcFrame);
+
+        assertThat(failure.getStatus().getCode(), is(Status.Code.RESOURCE_EXHAUSTED));
+        assertThat(failure.getStatus().getDescription(), is("gRPC message exceeds maximum size 3: 4"));
     }
 
     @Test
