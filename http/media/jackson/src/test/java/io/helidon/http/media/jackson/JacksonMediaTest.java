@@ -42,7 +42,11 @@ import io.helidon.http.media.InstanceWriter;
 import io.helidon.http.media.MediaContext;
 import io.helidon.http.media.MediaSupport;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.TreeNode;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -194,6 +198,59 @@ class JacksonMediaTest {
                 .read(BOOK_LIST_TYPE, is, requestHeaders);
 
         assertThat(books, hasItems(new Book("first"), new Book("second")));
+    }
+
+    @Test
+    void testReadServerJsonNode() {
+        WritableHeaders<?> requestHeaders = WritableHeaders.create();
+        requestHeaders.contentType(MediaTypes.APPLICATION_JSON);
+        GenericType<JsonNode> type = GenericType.create(JsonNode.class);
+
+        MediaSupport.ReaderResponse<JsonNode> res = support.reader(type, requestHeaders);
+        assertThat(res.support(), is(MediaSupport.SupportLevel.COMPATIBLE));
+
+        InputStream is = new ByteArrayInputStream("{\"title\": \"utf-8: řžýčň\"}".getBytes(StandardCharsets.UTF_8));
+        JsonNode node = res.supplier().get()
+                .read(type, is, requestHeaders);
+
+        assertThat(node.get("title").asText(), is("utf-8: řžýčň"));
+    }
+
+    @Test
+    void testReadClientTreeNode() {
+        WritableHeaders<?> requestHeaders = WritableHeaders.create();
+        WritableHeaders<?> responseHeaders = WritableHeaders.create();
+        requestHeaders.contentType(MediaTypes.APPLICATION_XML);
+        responseHeaders.contentType(MediaTypes.APPLICATION_JSON);
+        GenericType<TreeNode> type = GenericType.create(TreeNode.class);
+
+        MediaSupport.ReaderResponse<TreeNode> res = support.reader(type, requestHeaders, responseHeaders);
+        assertThat(res.support(), is(MediaSupport.SupportLevel.COMPATIBLE));
+
+        InputStream is = new ByteArrayInputStream("[{\"title\": \"first\"}]".getBytes(StandardCharsets.UTF_8));
+        TreeNode node = res.supplier().get()
+                .read(type, is, requestHeaders, responseHeaders);
+
+        assertThat(node.isArray(), is(true));
+        assertThat(((JsonNode) node.get(0).get("title")).asText(), is("first"));
+    }
+
+    @Test
+    void testReadServerJsonParser() throws Exception {
+        WritableHeaders<?> requestHeaders = WritableHeaders.create();
+        requestHeaders.contentType(HttpMediaType.create(MediaTypes.APPLICATION_JSON).withCharset("ISO-8859-2"));
+        GenericType<JsonParser> type = GenericType.create(JsonParser.class);
+
+        MediaSupport.ReaderResponse<JsonParser> res = support.reader(type, requestHeaders);
+        assertThat(res.support(), is(MediaSupport.SupportLevel.COMPATIBLE));
+
+        InputStream is = new ByteArrayInputStream("{\"title\": \"is-8859-2: řžýčň\"}".getBytes(ISO_8859_2));
+        try (JsonParser parser = res.supplier().get().read(type, is, requestHeaders)) {
+            assertThat(parser.nextToken(), is(JsonToken.START_OBJECT));
+            assertThat(parser.nextFieldName(), is("title"));
+            assertThat(parser.nextTextValue(), is("is-8859-2: řžýčň"));
+            assertThat(parser.nextToken(), is(JsonToken.END_OBJECT));
+        }
     }
 
     @Test
