@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 
 import io.helidon.grpc.core.WeightedBag;
 
+import io.grpc.CallCredentials;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientCall;
@@ -219,9 +220,17 @@ class GrpcServiceClientImpl implements GrpcServiceClient {
                     + ", yet " + methodType + " was requested.");
         }
 
+        // method credentials override service credentials
+        CallCredentials credentials = methodDescriptor.callCredentials() != null
+                ? methodDescriptor.callCredentials()
+                : serviceDescriptor.callCredentials().orElse(null);
+        CallOptions callOptions = credentials == null
+                ? CallOptions.DEFAULT
+                : CallOptions.DEFAULT.withCallCredentials(credentials);
+
         // use channel that contains all service and method interceptors
         if (methodDescriptor.interceptors().isEmpty()) {
-            return serviceChannel.newCall(methodDescriptor.descriptor(), CallOptions.DEFAULT);
+            return serviceChannel.newCall(methodDescriptor.descriptor(), callOptions);
         } else {
             Channel methodChannel = methodCache.computeIfAbsent(methodName, k -> {
                 WeightedBag<ClientInterceptor> interceptors = WeightedBag.create();
@@ -232,7 +241,7 @@ class GrpcServiceClientImpl implements GrpcServiceClient {
                 List<ClientInterceptor> orderedInterceptors = interceptors.stream().toList().reversed();
                 return ClientInterceptors.intercept(grpcClient.channel(), orderedInterceptors);
             });
-            return methodChannel.newCall(methodDescriptor.descriptor(), CallOptions.DEFAULT);
+            return methodChannel.newCall(methodDescriptor.descriptor(), callOptions);
         }
     }
 

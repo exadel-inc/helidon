@@ -26,7 +26,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -84,6 +87,8 @@ import io.helidon.webclient.http2.StreamTimeoutException;
 import io.helidon.webclient.spi.Protocol;
 import io.helidon.webclient.spi.ProtocolConfig;
 
+import io.grpc.Attributes;
+import io.grpc.CallCredentials;
 import io.grpc.CallOptions;
 import io.grpc.ClientCall;
 import io.grpc.Context;
@@ -91,6 +96,7 @@ import io.grpc.Deadline;
 import io.grpc.InternalStatus;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
+import io.grpc.SecurityLevel;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 
@@ -126,6 +132,12 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
             .name("helidon-grpc-client-close-", 0)
             .factory();
     private static final long GRACEFUL_CLOSE_TIMEOUT_MILLIS = 500;
+    // Not the call's executor: a blocking stub uses a ThreadlessExecutor drained by the thread
+    // that waits here for the credentials, which would deadlock.
+    private static final ThreadFactory CREDENTIALS_THREAD_FACTORY = Thread.ofVirtual()
+            .name("helidon-grpc-client-credentials-", 0)
+            .factory();
+    private static final Executor CREDENTIALS_EXECUTOR = task -> CREDENTIALS_THREAD_FACTORY.newThread(task).start();
     private static final ScopedValue<GrpcBaseClientCall<?, ?>> CONNECTING_CALL = ScopedValue.newInstance();
 
     private final GrpcClientImpl grpcClient;
@@ -160,6 +172,7 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
     private ScheduledFuture<?> deadlineTask;
     private volatile Closeable rawTransport;
     private volatile boolean initialHeadersWritten;
+    private volatile CompletableFuture<Metadata> credentialsMetadata;
 
     private Metadata closeMetadata;
     private boolean closeNotified;
@@ -363,6 +376,10 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
         }
 
         context.removeListener(cancellationListener);
+        CompletableFuture<Metadata> pendingCredentials = credentialsMetadata;
+        if (pendingCredentials != null) {
+            pendingCredentials.cancel(false);
+        }
         boolean abortTransport = !status.isOk() || !canCloseGracefully();
         ScheduledFuture<?> gracefulCloseTimeout = null;
         if (abortTransport) {
@@ -755,6 +772,9 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
         // obtain HTTP2 connection
         ClientUri clientUri = nextClientUri();
         String authority = authority(clientUri);
+        if (!applyCallCredentials(metadata, clientUri, authority)) {
+            return;
+        }
         // Explicit cancellation must reach the raw transport during setup, even without a deadline.
         ClientConnection clientConnection = ScopedValue.where(CONNECTING_CALL, this)
                 .call(() -> clientConnection(clientUri, authority));
@@ -866,6 +886,82 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
                 closeStreamingThreads();
                 newStream.close();
             }
+        }
+    }
+
+    /**
+     * Adds the metadata of the call's {@link CallCredentials}, if any, waiting for the credentials
+     * to apply or fail it. The call is closed if the credentials fail.
+     *
+     * @return whether the call may proceed
+     */
+    private boolean applyCallCredentials(Metadata metadata, ClientUri clientUri, String authority) {
+        CallCredentials credentials = callOptions.getCredentials();
+        if (credentials == null) {
+            return true;
+        }
+        CompletableFuture<Metadata> future = new CompletableFuture<>();
+        credentialsMetadata = future;
+        if (isClosed()) {
+            return false;
+        }
+        boolean secure = !"http".equalsIgnoreCase(clientUri.scheme()) && grpcClient.prototype().tls().enabled();
+        CallCredentials.RequestInfo requestInfo = new CallCredentials.RequestInfo() {
+            @Override
+            public MethodDescriptor<?, ?> getMethodDescriptor() {
+                return methodDescriptor;
+            }
+
+            @Override
+            public CallOptions getCallOptions() {
+                return callOptions;
+            }
+
+            @Override
+            public SecurityLevel getSecurityLevel() {
+                return secure ? SecurityLevel.PRIVACY_AND_INTEGRITY : SecurityLevel.NONE;
+            }
+
+            @Override
+            public String getAuthority() {
+                return authority;
+            }
+
+            @Override
+            public Attributes getTransportAttrs() {
+                return Attributes.EMPTY;
+            }
+        };
+        try {
+            credentials.applyRequestMetadata(requestInfo, CREDENTIALS_EXECUTOR, new CallCredentials.MetadataApplier() {
+                @Override
+                public void apply(Metadata headers) {
+                    future.complete(headers);
+                }
+
+                @Override
+                public void fail(Status status) {
+                    future.completeExceptionally(status.asRuntimeException());
+                }
+            });
+        } catch (Throwable t) {
+            close(Status.UNAVAILABLE.withDescription("Credentials should use fail() instead of throwing exceptions")
+                          .withCause(t));
+            return false;
+        }
+        try {
+            // a deadline or cancellation closes the call, which cancels the future
+            metadata.merge(future.get());
+            return true;
+        } catch (CancellationException e) {
+            return false;
+        } catch (ExecutionException e) {
+            close(Status.fromThrowable(e.getCause()));
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            close(Status.CANCELLED.withDescription("Interrupted while applying call credentials").withCause(e));
+            return false;
         }
     }
 
