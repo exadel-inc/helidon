@@ -182,6 +182,8 @@ Hello World
                         </model>
                     </output>
                 </option>
+                <option value="langchain4j" name="LangChain4j" description="Build AI-powered applications with LangChain4j" if="${flavor} == 'se'">
+                </option>
             </list>
         </inputs>
         <output>
@@ -190,6 +192,7 @@ Hello World
                 <value key="fault-tolerance" if="${extra} contains 'fault-tolerance'">true</value>
                 <value key="cors" if="${extra} contains 'cors'">true</value>
                 <value key="coherence" if="${extra} contains 'coherence'">true</value>
+                <value key="langchain4j" if="${extra} contains 'langchain4j'">true</value>
             </model>
         </output>
     </step>

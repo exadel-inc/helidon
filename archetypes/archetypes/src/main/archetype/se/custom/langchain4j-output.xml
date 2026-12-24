@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Oracle and/or its affiliates.
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<archetype-script xmlns="https://helidon.io/archetype/2.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://helidon.io/archetype/2.0 https://helidon.io/xsd/archetype-2.0.xsd">
+
+    <output>
+        <templates transformations="mustache,packaged" engine="mustache">
+            <directory>files</directory>
+            <includes>
+                <include>src/main/java/__pkg__/Langchain4jService.java.mustache</include>
+            </includes>
+        </templates>
+        <model>
+            <list key="pom-properties">
+                <map>
+                    <value key="key">version.lib.langchain4j</value>
+                    <value key="value">1.25.0</value>
+                </map>
+            </list>
+            <list key="dependencies-management">
+                <map>
+                    <value key="groupId">dev.langchain4j</value>
+                    <value key="artifactId">langchain4j-bom</value>
+                    <!-- Using template to skip variable resolution -->
+                    <value key="version" template="mustache">${version.lib.langchain4j}</value>
+                    <value key="type">pom</value>
+                    <value key="scope">import</value>
+                </map>
+            </list>
+            <list key="dependencies">
+                <map>
+                    <value key="groupId">dev.langchain4j</value>
+                    <value key="artifactId">langchain4j</value>
+                </map>
+            </list>
+            <list key="Main-routing-builder">
+                <value><![CDATA[.register("/langchain4j", new Langchain4jService())
+]]>
+                </value>
+            </list>
+            <list key="Abstract-tests">
+                <value><![CDATA[
+    @Test
+    void testLangchain4jPrompt() {
+        ClientResponseTyped<String> response = client.get("/langchain4j/Helidon").request(String.class);
+        assertThat(response.status(), is(Status.OK_200));
+        assertThat(response.entity(), is("Tell me a joke about Helidon."));
+    }
+]]></value>
+            </list>
+            <list key="readme-exercise-the-application">
+                <value><![CDATA[
+LangChain4j:
+```
+curl -X GET http://localhost:8080/langchain4j/Helidon
+Tell me a joke about Helidon.
+```
+
+The rendered prompt can be sent to any LangChain4j chat model, for example by adding
+`dev.langchain4j:langchain4j-open-ai` and using `OpenAiChatModel`.
+]]></value>
+            </list>
+            <list key="module-requires" if="${jpms}">
+                <value>langchain4j.core</value>
+            </list>
+        </model>
+    </output>
+</archetype-script>
