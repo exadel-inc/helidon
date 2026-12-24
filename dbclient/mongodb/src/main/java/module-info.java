@@ -29,7 +29,7 @@ module io.helidon.dbclient.mongodb {
     requires java.sql;
     requires org.mongodb.bson;
     requires org.mongodb.driver.core;
-    requires org.mongodb.driver.sync.client;
+    requires transitive org.mongodb.driver.sync.client;
 
     requires static io.helidon.common.features.api;
 

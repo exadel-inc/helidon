@@ -22,6 +22,9 @@ import io.helidon.dbclient.DbClientBuilderBase;
 import io.helidon.dbclient.DbClientException;
 import io.helidon.dbclient.spi.DbClientBuilder;
 
+import com.mongodb.ConnectionString;
+import com.mongodb.client.MongoClient;
+
 /**
  * Builder for mongoDB database.
  */
@@ -32,6 +35,7 @@ public final class MongoDbClientBuilder
 
     private String credDb;
     private MongoDbClientConfig dbConfig;
+    private MongoClient mongoClient;
 
     /**
      * Create a new instance.
@@ -50,6 +54,10 @@ public final class MongoDbClientBuilder
 
     @Override
     public DbClient doBuild() {
+        if (mongoClient != null) {
+            String dbName = url() == null ? null : new ConnectionString(url()).getDatabase();
+            return new MongoDbClient(this, mongoClient, mongoClient.getDatabase(dbName != null ? dbName : "admin"));
+        }
         if (null == dbConfig) {
             dbConfig = new MongoDbClientConfig(url(), username(), password(), credDb);
         }
@@ -79,6 +87,19 @@ public final class MongoDbClientBuilder
      */
     public MongoDbClientBuilder credDb(String db) {
         this.credDb = db;
+        return this;
+    }
+
+    /**
+     * Use an existing MongoDB client instead of creating a new one from the connection configuration.
+     * The database name is taken from the {@link #url(String) url} when configured, otherwise {@code admin} is used.
+     * Lifecycle of the provided client is managed by the caller.
+     *
+     * @param mongoClient existing MongoDB client
+     * @return updated builder instance
+     */
+    public MongoDbClientBuilder mongoClient(MongoClient mongoClient) {
+        this.mongoClient = mongoClient;
         return this;
     }
 
