@@ -56,6 +56,20 @@ interface Http1ClientProtocolConfigBlueprint extends ProtocolConfig, HttpConfig 
     boolean defaultKeepAlive();
 
     /**
+     * Whether to actively monitor idle cached connections to detect connections closed by the server.
+     * <p>
+     * When enabled (default), each idle connection in the connection cache uses a virtual thread that periodically
+     * reads from the socket, so connections severed while idle are discarded before they are reused.
+     * Disabling this removes the monitoring overhead (noticeable with large connection pools), at the cost
+     * of a request failing if it is sent over a connection that was closed while idle.
+     *
+     * @return {@code true} to monitor idle cached connections (default), {@code false} to disable monitoring
+     */
+    @Option.Configured
+    @Option.DefaultBoolean(true)
+    boolean idleConnectionMonitoring();
+
+    /**
      * Configure the maximum allowed headers size of the response, which must be greater than {@code 0}.
      * <p>
      * If both {@code max-header-size} and {@code max-headers-size} are configured, the deprecated
