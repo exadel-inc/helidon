@@ -1,0 +1,65 @@
+plugins {
+    id 'application'
+}
+
+group = '{{groupId}}'
+version = '{{project-version}}'
+
+def helidonVersion = '{{helidon-version}}'
+def mainClassName = '{{package}}.Main'
+
+// Gradle configuration for each Maven dependency scope
+def scopes = [compile: 'implementation', runtime: 'runtimeOnly', test: 'testImplementation', provided: 'compileOnly']
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(27)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    // Import Helidon dependency management
+    implementation enforcedPlatform("io.helidon:helidon-dependencies:${helidonVersion}")
+    testImplementation enforcedPlatform("io.helidon:helidon-dependencies:${helidonVersion}")
+    annotationProcessor "io.helidon.bundles:helidon-bundles-apt:${helidonVersion}"
+    testAnnotationProcessor "io.helidon.bundles:helidon-bundles-apt:${helidonVersion}"
+
+{{#dependencies}}
+    add scopes.{{#scope}}{{.}}{{/scope}}{{^scope}}compile{{/scope}}, '{{groupId}}:{{artifactId}}{{#version}}:{{.}}{{/version}}'
+{{/dependencies}}
+
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'helidon.config.profile', 'test'
+}
+
+application {
+    mainClass = mainClassName
+}
+
+// Copy the runtime dependencies to build/libs/libs, next to the application jar
+def copyLibs = tasks.register('copyLibs', Copy) {
+    from configurations.runtimeClasspath
+    into layout.buildDirectory.dir('libs/libs')
+}
+
+tasks.named('jar') {
+    dependsOn copyLibs
+    archiveFileName = "${project.name}.jar"
+    manifest {
+        attributes('Main-Class': mainClassName,
+                   'Class-Path': configurations.runtimeClasspath.files.collect { "libs/${it.name}" }.join(' '))
+    }
+}
