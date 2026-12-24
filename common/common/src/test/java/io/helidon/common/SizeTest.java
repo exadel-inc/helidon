@@ -167,6 +167,23 @@ public class SizeTest {
         // not testing others, as this combines decimal numbers with binary numbers
     }
 
+    @Test
+    void testParsingWithoutSpace() {
+        testParsing("10GB", 10_737_418_240L);
+        testParsing("10GiB", 10_737_418_240L);
+        testParsing("2kB", 2_000);
+        testParsing("2.5KB", 2_560);
+        testParsing("64B", 64);
+        testParsing("1E3", 1_000);
+    }
+
+    @Test
+    void testParsingInvalid() {
+        assertThrows(IllegalArgumentException.class, () -> Size.parse("10 XB"));
+        assertThrows(IllegalArgumentException.class, () -> Size.parse("10XB"));
+        assertThrows(NumberFormatException.class, () -> Size.parse("GB"));
+    }
+
     private void testParsing(String value, long numberOfBytes) {
         Size size = Size.parse(value);
         assertThat(size.toBytes(), is(numberOfBytes));
