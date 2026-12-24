@@ -38,6 +38,8 @@ import io.helidon.tracing.Span;
 import io.helidon.tracing.SpanContext;
 import io.helidon.tracing.Tag;
 import io.helidon.tracing.Tracer;
+import io.helidon.tracing.config.SpanTracingConfig;
+import io.helidon.tracing.config.TracingConfig;
 import io.helidon.webclient.api.ClientUri;
 import io.helidon.webclient.api.WebClientServiceRequest;
 import io.helidon.webclient.api.WebClientServiceResponse;
@@ -47,25 +49,37 @@ import io.helidon.webclient.spi.WebClientService;
  * Client service for tracing propagation.
  * This service adds appropriate headers to the outbound request to propagate trace across services, so the spans
  * can form a hierarchy in a tracer, such as Jaeger.
+ * <p>
+ * When created from configuration, tracing can be configured for specific outbound targets using the {@code targets}
+ * list; each target may define {@code host}, {@code path} and {@code methods} to match, and tracing configuration
+ * (such as {@code enabled} and {@code components}) used for matching requests. The client span is component
+ * {@code web-client}, span {@code HTTP Request}. Matched configuration is also used by other client services
+ * of the request, such as the {@code security:outbound} span of component {@code security}.
  */
 @Api.Stable
 public class WebClientTracing implements WebClientService {
+    private static final String COMPONENT = "web-client";
+    private static final String SPAN_NAME = "HTTP Request";
+
     private final LazyValue<Tracer> applicationTracer;
     private final Function<Context, Tracer> tracerFunction;
+    private final List<OutboundTargetTracingConfig> targets;
 
     private WebClientTracing() {
-        this(() -> Services.get(Tracer.class));
+        this(() -> Services.get(Tracer.class), List.of());
     }
 
-    private WebClientTracing(Supplier<Tracer> tracer) {
+    private WebClientTracing(Supplier<Tracer> tracer, List<OutboundTargetTracingConfig> targets) {
         this.applicationTracer = LazyValue.create(tracer);
-        tracerFunction = ctx -> ctx.get(Tracer.class)
+        this.tracerFunction = ctx -> ctx.get(Tracer.class)
                 .orElseGet(applicationTracer);
+        this.targets = targets;
     }
 
     private WebClientTracing(Tracer tracer) {
         this.applicationTracer = LazyValue.create(tracer);
         this.tracerFunction = ctx -> tracer;
+        this.targets = List.of();
     }
 
     /**
@@ -87,8 +101,8 @@ public class WebClientTracing implements WebClientService {
         return new WebClientTracing(tracer);
     }
 
-    static WebClientService create(Supplier<Tracer> tracer) {
-        return new WebClientTracing(tracer);
+    static WebClientService create(Supplier<Tracer> tracer, List<OutboundTargetTracingConfig> targets) {
+        return new WebClientTracing(tracer, targets);
     }
 
     @Override
@@ -98,13 +112,41 @@ public class WebClientTracing implements WebClientService {
 
     @Override
     public WebClientServiceResponse handle(Chain chain, WebClientServiceRequest request) {
+        Context context = request.context();
+        TracingConfig targetConfig = null;
+        for (OutboundTargetTracingConfig target : targets) {
+            if (target.matches(request.method(), request.uri())) {
+                targetConfig = targetConfig == null
+                        ? target.tracingConfig()
+                        : TracingConfig.merge(targetConfig, target.tracingConfig());
+            }
+        }
+        if (targetConfig == null) {
+            return handle(chain, request, SpanTracingConfig.ENABLED);
+        }
+
+        // target specific configuration is visible to other client services (such as security) only for this request
+        Optional<TracingConfig> previous = context.get(TracingConfig.class);
+        TracingConfig resolved = previous.isPresent() ? TracingConfig.merge(previous.get(), targetConfig) : targetConfig;
+        context.register(resolved);
+        try {
+            return handle(chain, request, resolved.spanConfig(COMPONENT, SPAN_NAME));
+        } finally {
+            context.register(previous.orElse(TracingConfig.ENABLED));
+        }
+    }
+
+    private WebClientServiceResponse handle(Chain chain, WebClientServiceRequest request, SpanTracingConfig spanConfig) {
+        if (!spanConfig.enabled()) {
+            return chain.proceed(request);
+        }
         String method = request.method().text();
 
         Tracer tracer = tracerFunction.apply(request.context());
 
         ClientUri uriInfo = request.uri();
         String url = uriInfo.scheme() + "://" + uriInfo.authority() + uriInfo.path().path();
-        Span.Builder spanBuilder = tracer.spanBuilder(method + "-" + url);
+        Span.Builder spanBuilder = tracer.spanBuilder(spanConfig.newName().orElse(method + "-" + url));
 
         request.context().get(SpanContext.class).ifPresent(spanBuilder::parent);
 

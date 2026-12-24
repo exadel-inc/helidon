@@ -18,6 +18,7 @@ package io.helidon.webclient.security;
 
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +38,15 @@ import io.helidon.security.providers.common.OutboundTarget;
 import io.helidon.security.spi.AuditProvider;
 import io.helidon.service.registry.ServiceRegistryConfig;
 import io.helidon.service.registry.ServiceRegistryManager;
+import io.helidon.tracing.HeaderConsumer;
+import io.helidon.tracing.HeaderProvider;
+import io.helidon.tracing.Span;
+import io.helidon.tracing.SpanContext;
+import io.helidon.tracing.SpanListener;
+import io.helidon.tracing.Tracer;
+import io.helidon.tracing.config.ComponentTracingConfig;
+import io.helidon.tracing.config.SpanTracingConfig;
+import io.helidon.tracing.config.TracingConfig;
 import io.helidon.webclient.api.WebClient;
 import io.helidon.webclient.http1.Http1Client;
 import io.helidon.webclient.spi.WebClientService;
@@ -210,6 +220,65 @@ class WebClientSecurityTest {
         } finally {
             manager.shutdown();
         }
+    }
+
+    @Test
+    void outboundSpanHonorsTracingConfigFromRequestContext() {
+        List<String> spanNames = new ArrayList<>();
+        Tracer tracer = new Tracer() {
+            @Override
+            public boolean enabled() {
+                return true;
+            }
+
+            @Override
+            public Span.Builder<?> spanBuilder(String name) {
+                spanNames.add(name);
+                return Tracer.noOp().spanBuilder(name);
+            }
+
+            @Override
+            public Optional<SpanContext> extract(HeaderProvider headersProvider) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void inject(SpanContext spanContext, HeaderProvider inbound, HeaderConsumer outbound) {
+            }
+
+            @Override
+            public Tracer register(SpanListener listener) {
+                return this;
+            }
+        };
+        Security security = Security.builder()
+                .addOutboundSecurityProvider((request, environment, config) -> OutboundSecurityResponse.abstain())
+                .tracer(tracer)
+                .build();
+        WebClientService stopBeforeNetwork = (chain, request) -> {
+            throw new TestException();
+        };
+        Http1Client client = Http1Client.builder()
+                .baseUri("http://example.test")
+                .servicesDiscoverServices(false)
+                .addService(WebClientSecurity.create(security))
+                .addService(stopBeforeNetwork)
+                .build();
+        Context context = Context.create();
+        context.register(TracingConfig.builder()
+                                 .addComponent(ComponentTracingConfig.builder("security")
+                                                       .addSpan(SpanTracingConfig.builder("security:outbound")
+                                                                        .enabled(false)
+                                                                        .build())
+                                                       .build())
+                                 .build());
+
+        assertThrows(TestException.class, () -> client.get().request());
+        assertThat("Spans with default tracing config", spanNames, is(List.of("security:outbound")));
+
+        spanNames.clear();
+        Contexts.runInContext(context, () -> assertThrows(TestException.class, () -> client.get().request()));
+        assertThat("Spans with disabled security:outbound span", spanNames, is(List.of()));
     }
 
     @Test

@@ -29,6 +29,7 @@ module io.helidon.webclient.security {
     requires io.helidon.common;
     requires io.helidon.security.providers.common;
     requires io.helidon.service.registry;
+    requires io.helidon.tracing.config;
     requires io.helidon.webclient;
 
     requires transitive io.helidon.security;

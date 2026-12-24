@@ -25,6 +25,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 import io.helidon.common.context.Context;
+import io.helidon.config.Config;
+import io.helidon.config.ConfigSources;
 import io.helidon.http.ClientRequestHeaders;
 import io.helidon.http.ClientResponseHeaders;
 import io.helidon.http.Method;
@@ -40,6 +42,8 @@ import io.helidon.tracing.Span;
 import io.helidon.tracing.SpanContext;
 import io.helidon.tracing.SpanListener;
 import io.helidon.tracing.Tracer;
+import io.helidon.tracing.config.TracingConfig;
+import io.helidon.tracing.config.TracingConfigUtil;
 import io.helidon.webclient.api.ClientUri;
 import io.helidon.webclient.api.WebClient;
 import io.helidon.webclient.api.WebClientServiceRequest;
@@ -51,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.is;
 
 @Testing.Test(perMethod = true)
 class WebClientTracingTest {
@@ -96,6 +101,38 @@ class WebClientTracingTest {
             tracingService.handle(WebClientTracingTest::response, request("http://localhost/registry"));
 
             assertThat(tracer.spanNames(), contains("GET-http://localhost:80/registry"));
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
+    void targetTracingConfigAppliesOnlyToMatchingRequests() {
+        RecordingTracer tracer = new RecordingTracer();
+        ServiceRegistryManager manager = registryManager(tracer);
+        Config config = Config.just(ConfigSources.create(Map.of("targets.0.host", "excluded.test",
+                                                                "targets.0.path", "/skip",
+                                                                "targets.0.enabled", "false")));
+        List<Boolean> securityOutboundEnabled = new ArrayList<>();
+        WebClientService.Chain chain = request -> {
+            securityOutboundEnabled.add(TracingConfigUtil.spanConfig("security", "security:outbound", request.context())
+                                                .enabled());
+            return response(request);
+        };
+        try {
+            WebClientService service = new WebClientTracingProvider().create(config, "tracing", manager.registry());
+
+            WebClientServiceRequest skipped = request("http://excluded.test/skip");
+            service.handle(chain, skipped);
+            service.handle(chain, request("http://excluded.test/other"));
+            service.handle(chain, request("http://other.test/skip"));
+
+            assertThat("Spans", tracer.spanNames(), contains("GET-http://excluded.test:80/other",
+                                                             "GET-http://other.test:80/skip"));
+            assertThat("Target config visible to next services", securityOutboundEnabled, contains(false, true, true));
+            assertThat("Target config after request",
+                       skipped.context().get(TracingConfig.class).map(TracingConfig::enabled),
+                       is(Optional.of(true)));
         } finally {
             manager.shutdown();
         }
