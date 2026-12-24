@@ -78,7 +78,7 @@
     <plan id="se/extra" extends="se/custom, no-observability, no-docker">
         <rules>
             <exclude if="sizeof ((list) ${media}) > 1"/>
-            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence'])"/>
+            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence', 'langchain4j'])"/>
         </rules>
     </plan>
 
@@ -87,7 +87,7 @@
             <media>none</media>
         </values>
         <rules>
-            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence'])"/>
+            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence', 'langchain4j'])"/>
         </rules>
     </plan>
 
@@ -96,7 +96,7 @@
             <media>none</media>
         </values>
         <rules>
-            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence'])"/>
+            <exclude if="!(${extra} contains ['cors', 'fault-tolerance', 'coherence', 'langchain4j'])"/>
         </rules>
     </plan>
 

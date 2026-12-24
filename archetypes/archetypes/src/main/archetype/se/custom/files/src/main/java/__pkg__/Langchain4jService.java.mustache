@@ -1,0 +1,29 @@
+package {{package}};{{=<% %>=}}
+
+import java.util.Map;
+
+import io.helidon.webserver.http.HttpRules;
+import io.helidon.webserver.http.HttpService;
+import io.helidon.webserver.http.ServerRequest;
+import io.helidon.webserver.http.ServerResponse;
+
+import dev.langchain4j.model.input.PromptTemplate;
+
+/**
+ * LangChain4j HTTP service.
+ * Renders a prompt that can be sent to any LangChain4j chat model.
+ */
+class Langchain4jService implements HttpService {
+
+    private static final PromptTemplate PROMPT_TEMPLATE = PromptTemplate.from("Tell me a joke about {{subject}}.");
+
+    @Override
+    public void routing(HttpRules rules) {
+        rules.get("/{subject}", this::prompt);
+    }
+
+    private void prompt(ServerRequest req, ServerResponse res) {
+        String subject = req.path().pathParameters().get("subject");
+        res.send(PROMPT_TEMPLATE.apply(Map.of("subject", subject)).text());
+    }
+}

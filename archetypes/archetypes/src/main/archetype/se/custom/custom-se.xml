@@ -32,6 +32,7 @@
     <exec src="database-output.xml" if="${db}"/>
     <source src="security-outputs.xml" if="${security}"/>
     <exec src="coherence-output.xml" if="${extra} contains 'coherence'"/>
+    <exec src="langchain4j-output.xml" if="${extra} contains 'langchain4j'"/>
 
     <output>
         <file source="files/src/main/resources/WEB/index.html" target="src/main/resources/WEB/index.html" if="${media} contains 'multipart'"/>

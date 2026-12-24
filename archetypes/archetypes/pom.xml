@@ -30,7 +30,7 @@
     <name>Helidon Archetypes</name>
 
     <properties>
-        <archetype.test.maxVariations>160</archetype.test.maxVariations>
+        <archetype.test.maxVariations>320</archetype.test.maxVariations>
     </properties>
 
     <dependencies>
