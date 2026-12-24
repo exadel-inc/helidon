@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 
-    Copyright (c) 2023 Oracle and/or its affiliates.
+    Copyright (c) 2023, 2026 Oracle and/or its affiliates.
 
     Licensed under the Apache License, Version 2.0 (the "License");
     you may not use this file except in compliance with the License.
@@ -25,8 +25,31 @@
     </presets>
     <exec src="/se/custom/custom-se.xml"/>
     <output>
+        <templates engine="mustache" transformations="mustache">
+            <directory>/common/files</directory>
+            <includes>
+                <include>build.gradle.mustache</include>
+                <include>settings.gradle.mustache</include>
+            </includes>
+        </templates>
         <model>
             <value key="readme-description">Sample Helidon SE project that includes multiple REST operations.</value>
+            <list key="gitignore">
+                <value><![CDATA[# Gradle
+.gradle/
+build/]]></value>
+            </list>
+            <list key="readme-sections">
+                <value order="60" template="mustache"><![CDATA[
+## Build and run with Gradle
+
+With JDK 27 and Gradle 9.8.1 or later
+```bash
+gradle build
+java -jar build/libs/{{artifactId}}.jar
+```
+]]></value>
+            </list>
         </model>
     </output>
 </archetype-script>
