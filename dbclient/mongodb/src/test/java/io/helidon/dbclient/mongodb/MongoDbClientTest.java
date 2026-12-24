@@ -27,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
+import io.helidon.dbclient.DbClient;
 import io.helidon.dbclient.DbClientService;
 import io.helidon.dbclient.DbClientServiceContext;
 import io.helidon.dbclient.DbExecute;
@@ -55,6 +56,7 @@ import org.mockito.Mockito;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -77,6 +79,30 @@ class MongoDbClientTest {
         assertThat(connection, notNullValue());
         MongoDatabase db = dbClient.unwrap(MongoDatabase.class);
         assertThat(db, notNullValue());
+    }
+
+    @Test
+    void testBuildFromExistingMongoClient() {
+        MongoClient client = Mockito.mock(MongoClient.class);
+        MongoDatabase db = Mockito.mock(MongoDatabase.class);
+        when(client.getDatabase("testdb")).thenReturn(db);
+        DbClient dbClient = MongoDbClientBuilder.create()
+                .mongoClient(client)
+                .url("mongodb://localhost:27017/testdb")
+                .build();
+        assertThat(dbClient.unwrap(MongoClient.class), sameInstance(client));
+        assertThat(dbClient.unwrap(MongoDatabase.class), sameInstance(db));
+    }
+
+    @Test
+    void testBuildFromExistingMongoClientDefaultDatabase() {
+        MongoClient client = Mockito.mock(MongoClient.class);
+        MongoDatabase db = Mockito.mock(MongoDatabase.class);
+        when(client.getDatabase("admin")).thenReturn(db);
+        DbClient dbClient = MongoDbClientBuilder.create()
+                .mongoClient(client)
+                .build();
+        assertThat(dbClient.unwrap(MongoDatabase.class), sameInstance(db));
     }
 
     @Test
