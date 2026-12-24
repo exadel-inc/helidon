@@ -17,6 +17,7 @@
 package io.helidon.webclient.grpc;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import io.helidon.builder.api.Option;
 import io.helidon.builder.api.Prototype;
@@ -109,4 +110,14 @@ interface GrpcClientProtocolConfigBlueprint extends ProtocolConfig {
     @Option.Configured
     @Option.Default("PT1S")
     Duration nextRequestWaitTime();
+
+    /**
+     * Maximum size in bytes of a gRPC message received by this client. A value set on
+     * {@link io.grpc.CallOptions#withMaxInboundMessageSize(int)} takes precedence over this
+     * option. If neither is set, the size of inbound messages is not limited.
+     *
+     * @return maximum inbound message size in bytes
+     */
+    @Option.Configured
+    Optional<Integer> maxInboundMessageSize();
 }
