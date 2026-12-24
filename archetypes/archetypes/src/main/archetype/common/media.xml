@@ -22,7 +22,7 @@
 
     <step name="Media Support" optional="true">
         <variables>
-            <text path="media.default-json-lib" if="${flavor} == 'se'">jsonp</text>
+            <text path="media.default-json-lib" if="${flavor} == 'se'">helidon</text>
         </variables>
         <inputs>
             <!-- TODO https://github.com/oracle/helidon-build-tools/issues/699 -->
@@ -30,6 +30,45 @@
                 <option value="json" name="JSON" description="Handle 'application/json' payloads">
                     <inputs>
                         <enum id="json-lib" name="Select a JSON library" default="${default-json-lib}" optional="true">
+                            <option value="helidon" name="Helidon JSON" description="Helidon JSON Binding" if="${flavor} == 'se'">
+                                <output>
+                                    <model>
+                                        <list key="dependencies">
+                                            <map order="500">
+                                                <value key="groupId">io.helidon.http.media</value>
+                                                <value key="artifactId">helidon-http-media-json-binding</value>
+                                            </map>
+                                        </list>
+                                        <list key="Message-imports">
+                                            <value>io.helidon.json.binding.Json</value>
+                                        </list>
+                                        <list key="Message-annotations">
+                                            <value>@Json.Entity</value>
+                                        </list>
+                                        <list key="Abstract-tests">
+                                            <value><![CDATA[
+    @Test
+    void testGreet() {
+        ClientResponseTyped<Message> response = client.get("/greet").request(Message.class);
+        assertThat(response.status(), is(Status.OK_200));
+        assertThat(response.entity().getMessage(), is("Hello World!"));
+    }
+
+    @Test
+    void testGreetJoe() {
+        ClientResponseTyped<Message> response = client.get("/greet/Joe").request(Message.class);
+        assertThat(response.status(), is(Status.OK_200));
+        assertThat(response.entity().getMessage(), is("Hello Joe!"));
+    }
+]]></value>
+                                        </list>
+                                        <list key="module-requires">
+                                            <value>io.helidon.json</value>
+                                            <value>io.helidon.json.binding</value>
+                                        </list>
+                                    </model>
+                                </output>
+                            </option>
                             <option value="jsonp" name="JSON-P" description="Jakarta JSON Processing" if="${flavor} == 'se'">
                                 <output>
                                     <model>
