@@ -45,5 +45,14 @@ public final class Testing {
          * @return whether to reset registry after each test method
          */
         boolean perMethod() default false;
+
+        /**
+         * Meta configuration to use for this test class, a file path or a classpath resource.
+         * When set, system property {@code io.helidon.config.meta-config} is set to this value for the duration
+         * of the test class, so the configuration obtained from the service registry is loaded according to it.
+         *
+         * @return meta configuration file or classpath resource, empty to use the default discovery
+         */
+        String metaConfig() default "";
     }
 }
