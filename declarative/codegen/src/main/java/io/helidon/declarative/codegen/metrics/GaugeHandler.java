@@ -32,6 +32,7 @@ import io.helidon.declarative.codegen.RunLevels;
 import io.helidon.service.codegen.RegistryRoundContext;
 import io.helidon.service.codegen.ServiceCodegenTypes;
 
+import static io.helidon.declarative.codegen.DeclarativeTypes.CONFIG;
 import static io.helidon.declarative.codegen.DeclarativeTypes.WEIGHT;
 import static io.helidon.declarative.codegen.metrics.MetricsExtension.GENERATOR;
 import static io.helidon.declarative.codegen.metrics.MetricsExtension.addTagsToBuilder;
@@ -73,7 +74,9 @@ class GaugeHandler {
                 .ifPresent(classModel::addAnnotation);
 
         // add service dependency and fields
-        addConstructorAndFields(classModel, serviceType, gauges.size());
+        boolean needsConfig = gauges.stream()
+                .anyMatch(it -> MetricsExtension.hasExpression(it.name(), it.description()));
+        addConstructorAndFields(classModel, serviceType, gauges.size(), needsConfig);
         // register each gauge
         addPostConstruct(classModel, gauges);
         // unregister each gauge
@@ -146,14 +149,14 @@ class GaugeHandler {
                 .addContent("gauge_" + index)
                 .addContent(" = meters.getOrCreate(")
                 .addContent("metricsFactory.gaugeBuilder(")
-                .addContentLiteral(gauge.name())
+                .update(it -> MetricsExtension.addValue(it, gauge.name()))
                 .addContent(", () -> serviceSupplier.get().")
                 .addContent(gauge.methodName())
                 .addContentLine("())")
                 .increaseContentPadding()
                 .increaseContentPadding()
                 .addContent(".description(")
-                .addContentLiteral(gauge.description())
+                .update(it -> MetricsExtension.addValue(it, gauge.description()))
                 .addContentLine(")")
                 .addContent(".baseUnit(")
                 .addContentLiteral(gauge.unit())
@@ -167,7 +170,10 @@ class GaugeHandler {
 
     }
 
-    private void addConstructorAndFields(ClassModel.Builder classModel, TypeName serviceType, int gaugesCount) {
+    private void addConstructorAndFields(ClassModel.Builder classModel,
+                                         TypeName serviceType,
+                                         int gaugesCount,
+                                         boolean needsConfig) {
         TypeName serviceSupplierType = TypeName.builder(TypeNames.SUPPLIER)
                 .addTypeArgument(serviceType)
                 .build();
@@ -212,6 +218,22 @@ class GaugeHandler {
                         .type(serviceSupplierType)
                         .name("serviceSupplier"))
                 .addContentLine("this.meterRegistrySupplier = meterRegistrySupplier;")
-                .addContentLine("this.serviceSupplier = serviceSupplier;"));
+                .addContentLine("this.serviceSupplier = serviceSupplier;")
+                .update(it -> {
+                    if (needsConfig) {
+                        it.addParameter(config -> config
+                                        .type(CONFIG)
+                                        .name("config"))
+                                .addContentLine("this.config = config;");
+                    }
+                }));
+
+        if (needsConfig) {
+            classModel.addField(config -> config
+                    .accessModifier(AccessModifier.PRIVATE)
+                    .isFinal(true)
+                    .type(CONFIG)
+                    .name("config"));
+        }
     }
 }

@@ -34,6 +34,7 @@ import io.helidon.common.types.ElementKind;
 import io.helidon.common.types.TypeInfo;
 import io.helidon.common.types.TypeName;
 import io.helidon.common.types.TypedElementInfo;
+import io.helidon.declarative.codegen.DeclarativeConfigSupport;
 import io.helidon.declarative.codegen.common.DeclarativeElementInfo;
 import io.helidon.service.codegen.RegistryCodegenContext;
 import io.helidon.service.codegen.RegistryRoundContext;
@@ -84,6 +85,29 @@ class MetricsExtension implements RegistryCodegenExtension {
                 .orElseGet(() -> annotationType.classNameWithEnclosingNames()
                         + " annotation on method " + enclosingType.className()
                         + "." + element.signature().text());
+    }
+
+    /**
+     * Whether any of the values contains a configuration expression (such as {@code ${metrics.name}}).
+     */
+    static boolean hasExpression(String... values) {
+        for (String value : values) {
+            if (value.contains("${")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Add a string value, resolving configuration expressions using the {@code config} variable when present.
+     */
+    static void addValue(ContentBuilder<?> contentBuilder, String value) {
+        if (hasExpression(value)) {
+            DeclarativeConfigSupport.resolveExpression(contentBuilder, "config", value);
+        } else {
+            contentBuilder.addContentLiteral(value);
+        }
     }
 
     static void addTagsToBuilder(ContentBuilder<?> contentBuilder, List<Tag> tags) {

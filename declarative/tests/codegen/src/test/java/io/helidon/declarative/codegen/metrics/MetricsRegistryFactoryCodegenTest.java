@@ -26,6 +26,7 @@ import io.helidon.codegen.testing.TestCompiler;
 import io.helidon.common.Generated;
 import io.helidon.common.GenericType;
 import io.helidon.common.types.Annotation;
+import io.helidon.config.Config;
 import io.helidon.metrics.api.Gauge;
 import io.helidon.metrics.api.Meter;
 import io.helidon.metrics.api.MeterRegistry;
@@ -108,5 +109,66 @@ class MetricsRegistryFactoryCodegenTest {
         assertThat(gauge, not(containsString("void preDestroy() {\n        var meters = meterRegistrySupplier.get();")));
         assertThat(gauge, not(containsString("metricsFactorySupplier")));
         assertThat(gauge, not(containsString(".scope(")));
+    }
+
+    @Test
+    void testMetricNamesAndDescriptionsResolveConfigExpressions() throws IOException {
+        var result = TestCompiler.builder()
+                .currentRelease()
+                .addClasspath(CLASSPATH)
+                .addClasspath(Config.class)
+                .addProcessor(AptProcessor::new)
+                .addSource("MetricsService.java", """
+                        package com.example;
+
+                        import io.helidon.metrics.api.Meter;
+                        import io.helidon.metrics.api.Metrics;
+                        import io.helidon.service.registry.Service;
+
+                        @Service.Singleton
+                        class MetricsService {
+                            @Metrics.Counted(value = "${metrics.counted.name}", absoluteName = true)
+                            String counted() {
+                                return "counted";
+                            }
+
+                            @Metrics.Timed(value = "timed", description = "${metrics.timed.description:Timed}")
+                            String timed() {
+                                return "timed";
+                            }
+
+                            @Metrics.Gauge(value = "${metrics.gauge.name}", unit = Meter.BaseUnits.BYTES)
+                            long gauge() {
+                                return 42L;
+                            }
+
+                            @Metrics.Gauge(value = "literal", unit = Meter.BaseUnits.BYTES)
+                            long literalGauge() {
+                                return 43L;
+                            }
+                        }
+                        """)
+                .build()
+                .compile();
+
+        String diagnostics = String.join("\n", result.diagnostics());
+        assertThat(diagnostics, result.success(), is(true));
+
+        String counted = Files.readString(
+                result.sourceOutput().resolve("com/example/MetricsService__CountedInterceptor.java"));
+        String timed = Files.readString(
+                result.sourceOutput().resolve("com/example/MetricsService__TimedInterceptor.java"));
+        String gauge = Files.readString(
+                result.sourceOutput().resolve("com/example/MetricsService__GaugeRegistrar.java"));
+
+        assertThat(counted, containsString("Config config"));
+        assertThat(counted, containsString("counterBuilder(ConfigBuilderSupport.resolveExpression(config, "
+                                                   + "\"${metrics.counted.name}\"))"));
+        assertThat(timed, containsString("timerBuilder(\"MetricsService.timed\")"));
+        assertThat(timed, containsString(".description(ConfigBuilderSupport.resolveExpression(config, "
+                                                 + "\"${metrics.timed.description:Timed}\"))"));
+        assertThat(gauge, containsString("gaugeBuilder(ConfigBuilderSupport.resolveExpression(config, "
+                                                 + "\"MetricsService.${metrics.gauge.name}\"), "));
+        assertThat(gauge, containsString("gaugeBuilder(\"MetricsService.literal\", "));
     }
 }

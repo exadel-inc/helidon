@@ -75,7 +75,7 @@ class TestEndpoint implements InheritedMetricsContract {
 
     @Http.GET
     @Http.Path("/timed")
-    @Metrics.Timed(value = "my-timed-metric", absoluteName = true)
+    @Metrics.Timed(value = "${test.timed-name}", absoluteName = true)
     String timed() {
         return "timed";
     }

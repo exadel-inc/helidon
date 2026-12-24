@@ -88,15 +88,22 @@ class CountedHandler {
                         .type(METER_REGISTRY)
                         .name("meterRegistry")
                 )
+                .update(it -> {
+                    if (MetricsExtension.hasExpression(name, description)) {
+                        it.addParameter(config -> config
+                                .type(DeclarativeTypes.CONFIG)
+                                .name("config"));
+                    }
+                })
                 .addContentLine("var metricsFactory = meterRegistry.metricsFactory();")
                 .addContent("this.counter = meterRegistry.getOrCreate(")
                 .addContent("metricsFactory.counterBuilder(")
-                .addContentLiteral(name)
+                .update(it -> MetricsExtension.addValue(it, name))
                 .addContentLine(")")
                 .increaseContentPadding()
                 .increaseContentPadding()
                 .addContent(".description(")
-                .addContentLiteral(description)
+                .update(it -> MetricsExtension.addValue(it, description))
                 .addContentLine(")")
                 .addContent(".baseUnit(")
                 .addContentLiteral(unit)

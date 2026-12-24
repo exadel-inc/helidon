@@ -115,7 +115,7 @@ class DeclarativeMetricsTest {
                 .request(JsonObject.class);
         assertThat(response.status(), is(Status.OK_200));
         JsonObject metrics = response.entity();
-        // absolute metric name
+        // absolute metric name resolved from configuration (${test.timed-name})
         JsonObject timed = metrics.objectValue("my-timed-metric").orElse(null);
         assertThat(timed, notNullValue());
 
