@@ -89,15 +89,22 @@ class TimedHandler {
                         .type(METER_REGISTRY)
                         .name("meterRegistry")
                 )
+                .update(it -> {
+                    if (MetricsExtension.hasExpression(name, description)) {
+                        it.addParameter(config -> config
+                                .type(DeclarativeTypes.CONFIG)
+                                .name("config"));
+                    }
+                })
                 .addContentLine("var metricsFactory = meterRegistry.metricsFactory();")
                 .addContent("this.timer = meterRegistry.getOrCreate(")
                 .addContent("metricsFactory.timerBuilder(")
-                .addContentLiteral(name)
+                .update(it -> MetricsExtension.addValue(it, name))
                 .addContentLine(")")
                 .increaseContentPadding()
                 .increaseContentPadding()
                 .addContent(".description(")
-                .addContentLiteral(description)
+                .update(it -> MetricsExtension.addValue(it, description))
                 .addContentLine(")")
                 .addContent(".baseUnit(")
                 .addContentLiteral(unit)

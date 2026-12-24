@@ -43,6 +43,9 @@ public class Metrics {
     public @interface Counted {
         /**
          * Name of the counter.
+         * <p>
+         * May contain configuration expressions, such as {@code ${metrics.my-name}}, or
+         * {@code ${metrics.my-name:default-name}} with a default value, resolved from configuration at runtime.
          *
          * @return counter name
          */
@@ -59,6 +62,7 @@ public class Metrics {
 
         /**
          * Description of the metric.
+         * May contain configuration expressions, same as the name.
          *
          * @return metric description
          */
@@ -97,6 +101,9 @@ public class Metrics {
     public @interface Timed {
         /**
          * Name of the timer.
+         * <p>
+         * May contain configuration expressions, such as {@code ${metrics.my-name}}, or
+         * {@code ${metrics.my-name:default-name}} with a default value, resolved from configuration at runtime.
          *
          * @return timer name
          */
@@ -113,6 +120,7 @@ public class Metrics {
 
         /**
          * Description of the metric.
+         * May contain configuration expressions, same as the name.
          *
          * @return metric description
          */
@@ -151,6 +159,9 @@ public class Metrics {
     public @interface Gauge {
         /**
          * Name of the gauge.
+         * <p>
+         * May contain configuration expressions, such as {@code ${metrics.my-name}}, or
+         * {@code ${metrics.my-name:default-name}} with a default value, resolved from configuration at runtime.
          *
          * @return gauge name
          */
@@ -167,6 +178,7 @@ public class Metrics {
 
         /**
          * Description of the metric.
+         * May contain configuration expressions, same as the name.
          *
          * @return metric description
          */
