@@ -69,7 +69,7 @@ class SingleCheckHandler implements Handler {
             response = HealthCheckResponse.builder()
                     .status(HealthCheckResponse.Status.ERROR)
                     .build();
-            LOGGER.log(System.Logger.Level.ERROR, "Unexpected failure of health check", e);
+            LOGGER.log(System.Logger.Level.ERROR, "Unexpected failure of health check \"" + check.name() + "\"", e);
         }
 
         Status responseStatus = switch (response.status()) {

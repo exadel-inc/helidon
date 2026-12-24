@@ -61,7 +61,7 @@ class HealthHandler implements Handler {
                 response = HealthCheckResponse.builder()
                         .status(HealthCheckResponse.Status.ERROR)
                         .build();
-                LOGGER.log(System.Logger.Level.ERROR, "Unexpected failure of health check", e);
+                LOGGER.log(System.Logger.Level.ERROR, "Unexpected failure of health check \"" + check.name() + "\"", e);
             }
             // we may have more checks with the same name (such as in MP Health)
             responses.add(new NamedResponse(check.name(), response));

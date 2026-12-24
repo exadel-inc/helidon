@@ -18,7 +18,11 @@ package io.helidon.webserver.observe.health;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import io.helidon.health.HealthCheckResponse;
 import io.helidon.health.HealthCheckType;
@@ -34,6 +38,7 @@ import io.helidon.webserver.testing.junit5.SetUpRoute;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 
@@ -86,6 +91,40 @@ class HealthErrorDetailsTest {
                 assertThat(response.status(), is(Status.INTERNAL_SERVER_ERROR_500));
                 assertErrorCheck(response.as(JsonObject.class), "failing");
             }
+        }
+    }
+
+    @Test
+    void failureLogNamesTheCheck() {
+        List<String> messages = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                messages.add(logRecord.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        List<Logger> loggers = List.of(Logger.getLogger(HealthHandler.class.getName()),
+                                       Logger.getLogger(SingleCheckHandler.class.getName()));
+        loggers.forEach(it -> it.addHandler(handler));
+        try {
+            for (String path : List.of("/failure", "/failure/check/failing")) {
+                messages.clear();
+                try (Http1ClientResponse response = client.get(path).request()) {
+                    assertThat(response.status(), is(Status.INTERNAL_SERVER_ERROR_500));
+                }
+                assertThat(messages, hasSize(1));
+                assertThat(messages.getFirst(), containsString("\"failing\""));
+            }
+        } finally {
+            loggers.forEach(it -> it.removeHandler(handler));
         }
     }
 
