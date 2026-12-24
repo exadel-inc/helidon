@@ -70,6 +70,7 @@ public class TestJunitExtension implements Extension,
                                            ParameterResolver {
 
     private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(TestJunitExtension.class);
+    private static final String META_CONFIG_PROPERTY = "io.helidon.config.meta-config";
 
     static {
         LogConfig.initClass();
@@ -121,6 +122,11 @@ public class TestJunitExtension implements Extension,
     public void beforeAll(ExtensionContext ctx) {
         var store = store(ctx, ctx.getRequiredTestClass());
         initStaticContext(store, ctx);
+        var annotation = ctx.getRequiredTestClass().getAnnotation(Testing.Test.class);
+        if (annotation != null && !annotation.metaConfig().isEmpty()) {
+            store.put(MetaConfigProperty.class, new MetaConfigProperty(System.getProperty(META_CONFIG_PROPERTY)));
+            System.setProperty(META_CONFIG_PROPERTY, annotation.metaConfig());
+        }
         run(ctx, LogConfig::configureRuntime);
     }
 
@@ -430,6 +436,18 @@ public class TestJunitExtension implements Extension,
         }
         // we do not want to get the instance here (yet)
         return !registry.allServices(paramType).isEmpty();
+    }
+
+    // restores the original value of the meta configuration system property when the test class store is closed
+    private record MetaConfigProperty(String originalValue) implements CloseableResource {
+        @Override
+        public void close() {
+            if (originalValue == null) {
+                System.clearProperty(META_CONFIG_PROPERTY);
+            } else {
+                System.setProperty(META_CONFIG_PROPERTY, originalValue);
+            }
+        }
     }
 
     private interface TestContext extends CloseableResource, AutoCloseable {
