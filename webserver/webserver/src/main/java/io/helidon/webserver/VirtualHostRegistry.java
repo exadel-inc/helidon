@@ -22,7 +22,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.helidon.common.tls.ConfiguredTlsManager;
 import io.helidon.common.tls.Tls;
+import io.helidon.common.tls.TlsConfig;
 import io.helidon.common.tls.TlsMaterial;
 import io.helidon.common.uri.UriAuthority;
 import io.helidon.common.uri.UriHost;
@@ -108,11 +110,32 @@ final class VirtualHostRegistry implements ListenerTlsContext {
     @Override
     public void validateVirtualHosts() {
         for (HostEntry entry : exactHosts.values()) {
-            entry.tls().newEngine();
+            validateHost(entry);
         }
         for (HostEntry entry : wildcardHosts.values()) {
-            entry.tls().newEngine();
+            validateHost(entry);
         }
+    }
+
+    /**
+     * Fail if TLS uses the configuration based TLS manager without a private key, as a server could not present a
+     * certificate. Identity of an explicit SSL context or a custom TLS manager cannot be inspected and is trusted.
+     *
+     * @param tls   server TLS
+     * @param owner description of the listener or virtual host for the error message
+     */
+    static void requireServerIdentity(Tls tls, String owner) {
+        TlsConfig config = tls.prototype();
+        if (config.manager().getClass() == ConfiguredTlsManager.class && config.privateKey().isEmpty()) {
+            throw new IllegalArgumentException(owner + " has TLS enabled, but no server identity is configured; "
+                                                       + "configure tls.private-key (PEM or keystore), a TLS manager, "
+                                                       + "or an SSL context");
+        }
+    }
+
+    private void validateHost(HostEntry entry) {
+        requireServerIdentity(entry.tls(), "Virtual host " + entry.configuredHost() + " on listener " + socketName);
+        entry.tls().newEngine();
     }
 
     void validateConfiguredHost(String configuredHost) {
