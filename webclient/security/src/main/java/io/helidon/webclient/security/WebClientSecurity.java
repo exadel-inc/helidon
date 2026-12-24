@@ -41,6 +41,8 @@ import io.helidon.security.providers.common.OutboundConfig;
 import io.helidon.tracing.Span;
 import io.helidon.tracing.SpanContext;
 import io.helidon.tracing.Tracer;
+import io.helidon.tracing.config.SpanTracingConfig;
+import io.helidon.tracing.config.TracingConfigUtil;
 import io.helidon.webclient.api.ClientUri;
 import io.helidon.webclient.api.WebClientServiceRequest;
 import io.helidon.webclient.api.WebClientServiceResponse;
@@ -53,6 +55,7 @@ import io.helidon.webclient.spi.WebClientService;
 public class WebClientSecurity implements WebClientService {
     private static final System.Logger LOGGER = System.getLogger(WebClientSecurity.class.getName());
 
+    private static final String SPAN_OUTBOUND = "security:outbound";
     private static final String PROVIDER_NAME = "io.helidon.security.rest.client.security.providerName";
 
     private final Security security;
@@ -151,12 +154,13 @@ public class WebClientSecurity implements WebClientService {
         }
 
         Tracer tracer = context.tracer();
+        SpanTracingConfig spanConfig = TracingConfigUtil.spanConfig("security", SPAN_OUTBOUND, requestContext);
         Span span;
-        if (tracer == null) {
+        if (tracer == null || !spanConfig.enabled()) {
             span = null;
         } else {
             SpanContext parentSpanContext = context.tracingSpan();
-            span = tracer.spanBuilder("security:outbound")
+            span = tracer.spanBuilder(spanConfig.newName().orElse(SPAN_OUTBOUND))
                     .update(builder -> {
                                 if (parentSpanContext != null) {
                                     builder.parent(parentSpanContext);

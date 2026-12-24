@@ -28,6 +28,7 @@ module io.helidon.webclient.tracing {
 
     requires io.helidon.common;
     requires io.helidon.service.registry;
+    requires io.helidon.tracing.config;
     requires io.helidon.webclient;
 
     requires static io.helidon.common.features.api;

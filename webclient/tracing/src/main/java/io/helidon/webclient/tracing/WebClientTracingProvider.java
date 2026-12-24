@@ -16,6 +16,7 @@
 
 package io.helidon.webclient.tracing;
 
+import java.util.List;
 import java.util.Objects;
 
 import io.helidon.common.Api;
@@ -23,6 +24,7 @@ import io.helidon.common.Weight;
 import io.helidon.common.Weighted;
 import io.helidon.config.Config;
 import io.helidon.service.registry.ServiceRegistry;
+import io.helidon.service.registry.Services;
 import io.helidon.tracing.Tracer;
 import io.helidon.webclient.spi.WebClientService;
 import io.helidon.webclient.spi.WebClientServiceProvider;
@@ -50,7 +52,7 @@ public class WebClientTracingProvider implements WebClientServiceProvider {
 
     @Override
     public WebClientService create(Config config, String name) {
-        return WebClientTracing.create();
+        return WebClientTracing.create(() -> Services.get(Tracer.class), targets(config));
     }
 
     @Override
@@ -58,6 +60,15 @@ public class WebClientTracingProvider implements WebClientServiceProvider {
         Objects.requireNonNull(config);
         Objects.requireNonNull(name);
         Objects.requireNonNull(serviceRegistry);
-        return WebClientTracing.create(() -> serviceRegistry.get(Tracer.class));
+        return WebClientTracing.create(() -> serviceRegistry.get(Tracer.class), targets(config));
+    }
+
+    private static List<OutboundTargetTracingConfig> targets(Config config) {
+        return config.get("targets")
+                .asNodeList()
+                .orElseGet(List::of)
+                .stream()
+                .map(OutboundTargetTracingConfig::create)
+                .toList();
     }
 }
