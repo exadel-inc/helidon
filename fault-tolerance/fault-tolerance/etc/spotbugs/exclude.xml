@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 
-    Copyright (c) 2021, 2023 Oracle and/or its affiliates.
+    Copyright (c) 2021, 2026 Oracle and/or its affiliates.
 
     Licensed under the Apache License, Version 2.0 (the "License");
     you may not use this file except in compliance with the License.
@@ -26,6 +26,12 @@
         <!-- Random is used for retry Jitter, not cryptology -->
         <Class name="io.helidon.faulttolerance.Retry$JitterRetryPolicy"/>
         <Bug pattern="PREDICTABLE_RANDOM"/>
+    </Match>
+
+    <Match>
+        <!-- JFR event fields are read by Flight Recorder when the event is committed -->
+        <Class name="io.helidon.faulttolerance.BulkheadAdmissionEvent"/>
+        <Bug pattern="URF_UNREAD_FIELD"/>
     </Match>
 
 </FindBugsFilter>

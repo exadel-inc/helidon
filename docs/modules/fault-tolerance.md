@@ -377,6 +377,35 @@ Retry retry = Retry.builder()
 > enabled globally, they **cannot** be disabled individually by calling
 > `enableMetrics(false)`.
 
+## JFR Events
+
+Bulkheads emit the `io.helidon.BulkheadAdmission` Java Flight Recorder event to
+explain time spent waiting for a bulkhead and why a call failed to enter it. The
+event is recorded for every call that cannot be admitted immediately; calls
+admitted immediately are not recorded. The event duration is the time the call
+spent waiting in the queue, and the event carries a stack trace.
+
+| Field                  | Description                                                                |
+|------------------------|----------------------------------------------------------------------------|
+| `bulkhead`             | Name of the bulkhead                                                       |
+| `outcome`              | `admitted`, `queue-full`, `interrupted` or `cancelled`                     |
+| `limit`                | Maximal number of parallel executions                                      |
+| `queueLength`          | Maximal number of calls waiting in the queue                               |
+| `concurrentExecutions` | Number of executions in progress when the event ended                      |
+| `waitingQueueSize`     | Number of calls waiting in the queue when the event ended                  |
+
+The event is disabled by default. Enable it when starting a recording, for
+example:
+
+```shell
+java -XX:StartFlightRecording:io.helidon.BulkheadAdmission#enabled=true,filename=app.jfr -jar app.jar
+```
+
+or with `jcmd <pid> JFR.start io.helidon.BulkheadAdmission#enabled=true`, or
+programmatically with `jdk.jfr.Recording#enable("io.helidon.BulkheadAdmission")`.
+Add `io.helidon.BulkheadAdmission#threshold=10ms` to record only calls that
+waited at least that long; rejected calls usually have a duration close to zero.
+
 ## Examples
 
 See [API](#api) section for examples.
