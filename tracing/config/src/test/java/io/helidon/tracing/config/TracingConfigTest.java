@@ -114,6 +114,29 @@ class TracingConfigTest {
         assertThat(span.logEnabled("undefined", false), is(false));
     }
 
+    @Test
+    void testCheckForParent() {
+        TracingConfig older = TracingConfig.create(config.get("unit3.tracing-older"));
+        TracingConfig newer = TracingConfig.create(config.get("unit3.tracing-newer"));
+
+        assertThat(newer.spanConfig("security", "security:outbound").checkForParent(), is(true));
+        assertThat(newer.spanConfig("security", "security:atn").checkForParent(), is(false));
+        assertThat(SpanTracingConfig.ENABLED.checkForParent(), is(false));
+
+        TracingConfig merged = TracingConfig.merge(older, newer);
+        assertThat(merged.spanConfig("security", "security:outbound").checkForParent(), is(true));
+
+        TracingConfig overriding = TracingConfig.builder()
+                .addComponent(ComponentTracingConfig.builder("security")
+                                      .addSpan(SpanTracingConfig.builder("security:outbound")
+                                                       .checkForParent(false)
+                                                       .build())
+                                      .build())
+                .build();
+        merged = TracingConfig.merge(newer, overriding);
+        assertThat(merged.spanConfig("security", "security:outbound").checkForParent(), is(false));
+    }
+
     void testDisabled(TracingConfig tracingConfig) {
 
         // make sure everything is disabled
