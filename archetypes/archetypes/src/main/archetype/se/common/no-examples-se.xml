@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Oracle and/or its affiliates.
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+-->
+<archetype-script xmlns="https://helidon.io/archetype/2.0"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="https://helidon.io/archetype/2.0 https://helidon.io/xsd/archetype-2.0.xsd">
+    <variables>
+        <!-- resolves conditions of the observability inputs that are not asked without example code -->
+        <boolean path="health">false</boolean>
+    </variables>
+    <exec src="/common/common.xml"/>
+    <exec src="/common/packaging.xml"/>
+    <output>
+        <templates engine="mustache" transformations="mustache,packaged">
+            <directory>files</directory>
+            <includes>
+                <include>src/main/java/**/package-info.java.mustache</include>
+            </includes>
+        </templates>
+        <templates engine="mustache" transformations="mustache">
+            <directory>files</directory>
+            <includes>
+                <include>src/main/resources/application.yaml.mustache</include>
+                <include>src/main/resources/logging.properties.mustache</include>
+            </includes>
+        </templates>
+        <model>
+            <value key="readme-description">Helidon SE application without example code.</value>
+            <list key="readme-exercise-the-application">
+                <value><![CDATA[
+The application starts a web server without any endpoints, add your routing in `Main`.
+]]></value>
+            </list>
+            <list key="pom-properties">
+                <map>
+                    <value key="key">mainClass</value>
+                    <value key="value">${package}.Main</value>
+                </map>
+            </list>
+            <value key="parent-artifactId">helidon-se</value>
+            <list key="dependencies">
+                <map order="999">
+                    <value key="groupId">io.helidon.webserver</value>
+                    <value key="artifactId">helidon-webserver</value>
+                </map>
+                <map order="999">
+                    <value key="groupId">io.helidon.config</value>
+                    <value key="artifactId">helidon-config-yaml</value>
+                </map>
+            </list>
+            <list key="Main-helidon-imports">
+                <value>io.helidon.logging.common.LogConfig</value>
+                <value>io.helidon.config.Config</value>
+                <value>io.helidon.service.registry.Services</value>
+                <value>io.helidon.webserver.WebServer</value>
+            </list>
+            <list key="module-requires">
+                <value>io.helidon.webserver</value>
+                <value>io.helidon.config</value>
+                <value>io.helidon.logging.common</value>
+            </list>
+            <value key="main-class-javadoc"><![CDATA[
+/**
+ * The application main class.
+ */]]></value>
+            <value key="main-method-javadoc"><![CDATA[/**
+     * Application main entry point.
+     * @param args command line arguments.
+     */]]></value>
+            <list key="main-class-fields">
+                <value><![CDATA[
+    /**
+     * Cannot be instantiated.
+     */
+    private Main() {
+    }
+]]></value>
+            </list>
+            <list key="main-method-content">
+                <value><![CDATA[
+        // load logging configuration
+        LogConfig.configureRuntime();
+
+        // initialize global config from default configuration
+        Config config = Config.create();
+        Services.set(Config.class, config);
+
+        WebServer server = WebServer.builder()
+                .config(config.get("server"))
+                .build()
+                .start();
+
+        System.out.println("WEB server is up! http://localhost:" + server.port());
+]]></value>
+            </list>
+        </model>
+    </output>
+</archetype-script>
