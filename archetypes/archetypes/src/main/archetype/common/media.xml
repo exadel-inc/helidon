@@ -45,6 +45,12 @@
                                         <list key="Message-annotations">
                                             <value>@Json.Entity</value>
                                         </list>
+                                        <list key="Pokemon-imports">
+                                            <value>io.helidon.json.binding.Json</value>
+                                        </list>
+                                        <list key="Pokemon-annotations">
+                                            <value>@Json.Entity</value>
+                                        </list>
                                         <list key="Abstract-tests">
                                             <value><![CDATA[
     @Test
