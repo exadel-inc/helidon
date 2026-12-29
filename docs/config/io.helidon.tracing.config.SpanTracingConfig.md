@@ -19,6 +19,18 @@ Configuration of a traced span
 <tbody>
 <tr>
 <td>
+<code>check-<wbr>for-<wbr>parent</code>
+</td>
+<td>
+<code>Boolean</code>
+</td>
+<td>
+<code>false</code>
+</td>
+<td>Configure whether this span should only be created when there is a parent span</td>
+</tr>
+<tr>
+<td>
 <code>name</code>
 </td>
 <td>
