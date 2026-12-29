@@ -27,7 +27,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -332,14 +331,13 @@ class GrpcClientStreamsTest {
         call.blockNextMessage(sendEntered, releaseSend);
 
         Stream<String> responses = GrpcClientStreams.bidirectional(call, Stream.of("one", "two"), executor);
-        assertThat("request send entered", sendEntered.await(10, TimeUnit.SECONDS), is(true));
-
-        CompletableFuture<Void> terminal = CompletableFuture.runAsync(
-                () -> call.close(Status.ABORTED, new Metadata()),
-                executor);
-        assertThrows(TimeoutException.class, () -> terminal.get(100, TimeUnit.MILLISECONDS));
-
-        releaseSend.countDown();
+        CompletableFuture<Void> terminal = new CompletableFuture<>();
+        try {
+            assertThat("request send entered", sendEntered.await(10, TimeUnit.SECONDS), is(true));
+            awaitPeerTerminationBlockedBySender(call, terminal);
+        } finally {
+            releaseSend.countDown();
+        }
         terminal.get(10, TimeUnit.SECONDS);
 
         assertThat(call.requests, is(List.of("one")));
@@ -357,14 +355,13 @@ class GrpcClientStreamsTest {
         call.blockHalfClose(halfCloseEntered, releaseHalfClose);
 
         Stream<String> responses = GrpcClientStreams.bidirectional(call, Stream.empty(), executor);
-        assertThat("half-close entered", halfCloseEntered.await(10, TimeUnit.SECONDS), is(true));
-
-        CompletableFuture<Void> terminal = CompletableFuture.runAsync(
-                () -> call.close(Status.ABORTED, new Metadata()),
-                executor);
-        assertThrows(TimeoutException.class, () -> terminal.get(100, TimeUnit.MILLISECONDS));
-
-        releaseHalfClose.countDown();
+        CompletableFuture<Void> terminal = new CompletableFuture<>();
+        try {
+            assertThat("half-close entered", halfCloseEntered.await(10, TimeUnit.SECONDS), is(true));
+            awaitPeerTerminationBlockedBySender(call, terminal);
+        } finally {
+            releaseHalfClose.countDown();
+        }
         terminal.get(10, TimeUnit.SECONDS);
         assertThat(call.halfCloseCount.get(), is(1));
         StatusRuntimeException failure = assertThrows(StatusRuntimeException.class,
@@ -813,6 +810,43 @@ class GrpcClientStreamsTest {
         public <ReqT, ResT> StreamObserver<ReqT> bidi(String methodName, StreamObserver<ResT> response) {
             throw new UnsupportedOperationException();
         }
+    }
+
+    /**
+     * Delivers peer termination on a dedicated thread and waits until that thread is parked inside the request
+     * sender's {@code stop()}, i.e. contending for the lock held by the blocked send or half-close. Only then is
+     * the concurrent schedule established; a timeout alone cannot prove the termination task has even started.
+     */
+    private static void awaitPeerTerminationBlockedBySender(TestClientCall<String, String> call,
+                                                            CompletableFuture<Void> terminal)
+            throws InterruptedException {
+        Thread terminator = Thread.ofVirtual().name("grpc-client-stream-test-terminator").start(() -> {
+            try {
+                call.close(Status.ABORTED, new Metadata());
+                terminal.complete(null);
+            } catch (Throwable t) {
+                terminal.completeExceptionally(t);
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!blockedInSenderStop(terminator)) {
+            assertThat("peer termination completed before contending with the blocked sender",
+                       terminal.isDone(), is(false));
+            assertThat("peer termination reached the sender lock", System.nanoTime() < deadline, is(true));
+            Thread.sleep(1);
+        }
+    }
+
+    private static boolean blockedInSenderStop(Thread thread) {
+        if (thread.getState() != Thread.State.WAITING) {
+            return false;
+        }
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getClassName().endsWith("$AsyncRequestSender") && frame.getMethodName().equals("stop")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final class TestClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
