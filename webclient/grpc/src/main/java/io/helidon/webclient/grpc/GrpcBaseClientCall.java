@@ -190,7 +190,10 @@ abstract class GrpcBaseClientCall<ReqT, ResT> extends ClientCall<ReqT, ResT> {
         this.clientUriSupplier = grpcClient.prototype().clientUriSupplier().orElse(null);
         Integer maxInboundMessageSize = callOptions.getMaxInboundMessageSize();
         this.deframer = new GrpcDeframer(initBufferSize,
-                                         maxInboundMessageSize == null ? Integer.MAX_VALUE : maxInboundMessageSize);
+                                         maxInboundMessageSize == null
+                                                 ? grpcClient.prototype().protocolConfig().maxInboundMessageSize()
+                                                         .orElse(Integer.MAX_VALUE)
+                                                 : maxInboundMessageSize);
     }
 
     static WritableHeaders<?> setupHeaders(Metadata metadata, String authority, String methodName) {

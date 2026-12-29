@@ -55,6 +55,17 @@ Configuration of a gRPC client
 </tr>
 <tr>
 <td>
+<code>max-<wbr>inbound-<wbr>message-<wbr>size</code>
+</td>
+<td>
+<code>Integer</code>
+</td>
+<td>
+</td>
+<td>Maximum size in bytes of a gRPC message received by this client</td>
+</tr>
+<tr>
+<td>
 <code>poll-<wbr>wait-<wbr>time</code>
 </td>
 <td>
