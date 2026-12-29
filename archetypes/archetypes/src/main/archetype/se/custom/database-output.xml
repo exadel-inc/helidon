@@ -419,7 +419,7 @@ docker run --rm --name mongo -p 27017:27017 mongo
                 <value>io.helidon.dbclient</value>
                 <value>io.helidon.dbclient.metrics</value>
                 <value>io.helidon.dbclient.tracing</value>
-                <value if="${media.json-lib} == 'jackson'">jakarta.json</value>
+                <value if="['jackson', 'helidon'] contains ${media.json-lib}">jakarta.json</value>
             </list>
             <list key="readme-exercise-the-application">
                 <value><![CDATA[

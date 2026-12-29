@@ -1,7 +1,14 @@
 package {{package}};
+{{#Pokemon-imports}}
+
+import {{.}};
+{{/Pokemon-imports}}
 
 /**
  * POJO representing Pokémon.
  */
+{{#Pokemon-annotations}}
+{{.}}
+{{/Pokemon-annotations}}
 public record Pokemon(int id, String name, int idType) {
 }
