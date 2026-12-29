@@ -1870,6 +1870,78 @@ class Http1ClientTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void testIdleConnectionMonitoring(boolean idleConnectionMonitoring) throws Exception {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+             ServerSocket server = new ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(5_000);
+            byte[] response = ("HTTP/1.1 200 OK\r\n"
+                    + "Content-Length: 0\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+            // serves a single keep-alive request per connection, then closes the connection while it idles in the cache
+            CompletableFuture<Void> firstConnectionClosed = CompletableFuture.runAsync(() -> {
+                try (Socket socket = server.accept()) {
+                    socket.setSoTimeout(5_000);
+                    while (!readLine(socket.getInputStream()).isEmpty()) {
+                        // skip request headers
+                    }
+                    socket.getOutputStream().write(response);
+                    socket.getOutputStream().flush();
+                    // wait for the client to return the connection to the cache before closing it
+                    Thread.sleep(200);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }, executor);
+            CompletableFuture<Void> secondConnection = CompletableFuture.runAsync(() -> {
+                try {
+                    firstConnectionClosed.join();
+                    try (Socket socket = server.accept()) {
+                        socket.setSoTimeout(5_000);
+                        while (!readLine(socket.getInputStream()).isEmpty()) {
+                            // skip request headers
+                        }
+                        socket.getOutputStream().write(response);
+                        socket.getOutputStream().flush();
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }, executor);
+
+            String uri = "http://127.0.0.1:" + server.getLocalPort() + "/test";
+            Http1Client testClient = Http1Client.builder()
+                    .shareConnectionCache(false)
+                    .readTimeout(Duration.ofSeconds(5))
+                    .protocolConfig(it -> it.idleConnectionMonitoring(idleConnectionMonitoring))
+                    .build();
+            try {
+                try (Http1ClientResponse res = testClient.get(uri).request()) {
+                    assertThat(res.status(), is(Status.OK_200));
+                }
+                firstConnectionClosed.get(5, TimeUnit.SECONDS);
+                // give the idle monitor time to notice the closed connection
+                Thread.sleep(500);
+
+                if (idleConnectionMonitoring) {
+                    // closed connection was detected and discarded, a new one is opened
+                    try (Http1ClientResponse res = testClient.get(uri).request()) {
+                        assertThat(res.status(), is(Status.OK_200));
+                    }
+                    secondConnection.get(5, TimeUnit.SECONDS);
+                } else {
+                    // closed connection was not detected, it is reused and the request fails
+                    assertThrows(RuntimeException.class, () -> testClient.get(uri).request().close());
+                    assertThat(secondConnection.isDone(), is(false));
+                }
+            } finally {
+                testClient.closeResource();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void testInvalidHeaderClosesAcquiredConnection(boolean outputStream) throws Exception {
         try (ConnectionCloseServer server = ConnectionCloseServer.start()) {
             Http1Client testClient = Http1Client.builder()
@@ -2058,6 +2130,11 @@ class Http1ClientTest {
             @Override
             public int maxStatusLineLength() {
                 return 256;
+            }
+
+            @Override
+            public boolean idleConnectionMonitoring() {
+                return true;
             }
         };
     }

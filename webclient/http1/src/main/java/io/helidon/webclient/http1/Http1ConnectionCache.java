@@ -149,7 +149,7 @@ class Http1ConnectionCache extends ClientConnectionCache {
                 connection = http1Client.observe(TcpClientConnection.create(http1Client.webClient(),
                                                         connectionTarget,
                                                         ALPN_ID,
-                                                        connectionPool::release,
+                                                        conn -> connectionPool.release(conn, http1Client),
                                                         conn -> {
                                                         }))
                         .connect();
@@ -271,7 +271,7 @@ class Http1ConnectionCache extends ClientConnectionCache {
             connection = http1Client.observe(UnixDomainSocketClientConnection.create(http1Client.webClient(),
                                                                  connectionTarget,
                                                                  ALPN_ID,
-                                                                 connectionPool::release,
+                                                                 conn -> connectionPool.release(conn, http1Client),
                                                                  conn -> {
                                                                  }))
                     .connect();
@@ -301,7 +301,7 @@ class Http1ConnectionCache extends ClientConnectionCache {
             connection = http1Client.observe(TcpClientConnection.create(http1Client.webClient(),
                                                     connectionTarget,
                                                     ALPN_ID,
-                                                    connectionPool::release,
+                                                    conn -> connectionPool.release(conn, http1Client),
                                                     conn -> {
                                                     }))
                     .connect();
@@ -476,12 +476,14 @@ class Http1ConnectionCache extends ClientConnectionCache {
             }
         }
 
-        private boolean release(ClientConnection connection) {
+        private boolean release(ClientConnection connection, Http1ClientImpl http1Client) {
             if (!connection.isConnected()) {
                 return false;
             }
-            // This must happen before publishing the connection to another borrower.
-            connection.helidonSocket().idle();
+            if (http1Client.protocolConfig().idleConnectionMonitoring()) {
+                // This must happen before publishing the connection to another borrower.
+                connection.helidonSocket().idle();
+            }
             lock.lock();
             try {
                 if (retired || !connections.offer(connection)) {
