@@ -124,7 +124,7 @@ public final class SecurityTracing extends CommonTracing {
                 // if there is no tracer registered, ignore tracing
                 .flatMap(tracer -> {
                     SpanTracingConfig spanConfig = componentConfig.span(SPAN_SECURITY);
-                    if (spanConfig.enabled()) {
+                    if (spanConfig.enabled() && (parentSpan.isPresent() || !spanConfig.checkForParent())) {
                         Span.Builder builder = tracer.spanBuilder(spanConfig.newName().orElse(SPAN_SECURITY));
                         parentSpan.ifPresent(builder::parent);
 
@@ -144,7 +144,7 @@ public final class SecurityTracing extends CommonTracing {
                                           Optional<SpanContext> parent) {
         // first find if we need to trace
         return tracer().flatMap(tracer -> {
-            if (spanConfig.enabled()) {
+            if (spanConfig.enabled() && (parent.isPresent() || !spanConfig.checkForParent())) {
                 Span.Builder builder = tracer.spanBuilder(spanConfig.newName().orElse(spanName));
 
                 parent.ifPresent(builder::parent);

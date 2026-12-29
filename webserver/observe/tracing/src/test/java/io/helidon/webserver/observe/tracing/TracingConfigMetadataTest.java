@@ -54,9 +54,10 @@ class TracingConfigMetadataTest {
 
         var span = resolver.type(spans.typeName()).orElseThrow();
         assertThat(span.options().stream().map(option -> option.key().orElseThrow()).toList(),
-                   containsInAnyOrder("name", "enabled", "new-name", "logs"));
+                   containsInAnyOrder("name", "enabled", "new-name", "logs", "check-for-parent"));
         assertThat(option(span, "name").required(), is(true));
         assertThat(option(span, "enabled").defaultValue(), is(Optional.of("true")));
+        assertThat(option(span, "check-for-parent").defaultValue(), is(Optional.of("false")));
         assertThat(option(span, "new-name").required(), is(false));
         assertThat(option(span, "new-name").defaultValue(), is(Optional.empty()));
         var logs = option(span, "logs");
