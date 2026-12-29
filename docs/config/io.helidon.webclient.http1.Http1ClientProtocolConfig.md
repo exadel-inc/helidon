@@ -93,6 +93,18 @@ Configuration of an HTTP/1.1 client
 </tr>
 <tr>
 <td>
+<code>idle-<wbr>connection-<wbr>monitoring</code>
+</td>
+<td>
+<code>Boolean</code>
+</td>
+<td>
+<code>true</code>
+</td>
+<td>Whether to actively monitor idle cached connections to detect connections closed by the server</td>
+</tr>
+<tr>
+<td>
 <code>max-<wbr>headers-<wbr>size</code>
 </td>
 <td>
